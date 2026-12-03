@@ -38,10 +38,16 @@
     let inputEl = $state<HTMLInputElement | null>(null);
 
     const calendarsQuery = useActiveCalendars();
-    const eventsQuery = useAutoQuery(commands.queryEventInstances, () =>
-        eventInstances(todayRange, emptyFilterGroup(), ''),
+    const eventsQuery = useAutoQuery(
+        commands.queryEventInstances,
+        () => eventInstances(todayRange, emptyFilterGroup(), ''),
+        { scope: ['events', 'tasks'] },
     );
-    const taskDatesQuery = useAutoQuery(commands.queryTaskDates, () => taskDates(todayRange));
+    const taskDatesQuery = useAutoQuery(
+        commands.queryTaskDates,
+        () => taskDates(todayRange),
+        { scope: 'tasks' },
+    );
 
     let calendars = $derived(calendarsQuery.data ?? []);
     let todayEvents = $derived(eventsQuery.data ?? []);

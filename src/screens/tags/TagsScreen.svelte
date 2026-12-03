@@ -16,8 +16,8 @@
     let renameDraft = $state('');
     let renaming = $state(false);
 
-    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks);
-    const eventsQuery = useAutoQuery(commands.queryEvents, allEvents);
+    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks, { scope: 'tasks' });
+    const eventsQuery = useAutoQuery(commands.queryEvents, allEvents, { scope: 'events' });
 
     const groups = $derived(groupByTag(tasksQuery.data ?? [], eventsQuery.data ?? []));
     const filtered = $derived.by(() => {

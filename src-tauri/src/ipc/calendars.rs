@@ -1,11 +1,10 @@
 //! Collection commands; account lifecycle is in `ipc::accounts`.
 
 use tauri::AppHandle;
-use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::features::calendar::CalendarComponent;
-use crate::ipc_events::StoreUpdated;
+use crate::ipc_events::StoreChangeScope;
 
 /// # Errors
 /// Returns account, MKCALENDAR or discovery failures.
@@ -20,8 +19,7 @@ pub async fn create_calendar(
     super::accounts::service(&app)?
         .create_calendar(&state, &display_name, component)
         .await?;
-    let _ = StoreUpdated.emit(&app);
-    crate::features::stopwatch::notify_focus_feed(&app);
+    super::session::emit_store_updated(&app, StoreChangeScope::calendars());
     Ok(())
 }
 
@@ -38,8 +36,7 @@ pub async fn rename_calendar(
     super::accounts::service(&app)?
         .rename_calendar(&state, &href, &display_name)
         .await?;
-    let _ = StoreUpdated.emit(&app);
-    crate::features::stopwatch::notify_focus_feed(&app);
+    super::session::emit_store_updated(&app, StoreChangeScope::calendars());
     Ok(())
 }
 
@@ -56,8 +53,7 @@ pub async fn set_calendar_color(
     super::accounts::service(&app)?
         .set_calendar_color(&state, &href, color)
         .await?;
-    let _ = StoreUpdated.emit(&app);
-    crate::features::stopwatch::notify_focus_feed(&app);
+    super::session::emit_store_updated(&app, StoreChangeScope::calendars());
     Ok(())
 }
 
@@ -70,7 +66,6 @@ pub async fn delete_calendar(app: AppHandle, href: String) -> Result<(), AppErro
     super::accounts::service(&app)?
         .delete_calendar(&state, &href)
         .await?;
-    let _ = StoreUpdated.emit(&app);
-    crate::features::stopwatch::notify_focus_feed(&app);
+    super::session::emit_store_updated(&app, StoreChangeScope::all());
     Ok(())
 }

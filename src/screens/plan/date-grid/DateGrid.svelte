@@ -93,10 +93,10 @@
     });
 
     const eventsQuery = useAutoQuery(commands.queryEventInstances, () =>
-        eventInstances(grid.range, filters, ''), { debounceMs: 150 });
+        eventInstances(grid.range, filters, ''), { debounceMs: 150, scope: ['events', 'tasks'] });
 
     const taskDatesQuery = useAutoQuery(commands.queryTaskDates, () =>
-        taskDates(grid.range), { debounceMs: 150 });
+        taskDates(grid.range), { debounceMs: 150, scope: 'tasks' });
 
     const ownCalendarsQuery = untrack(() => propCalendars === undefined)
         ? useActiveCalendars()

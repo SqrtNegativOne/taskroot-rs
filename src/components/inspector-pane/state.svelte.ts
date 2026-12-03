@@ -45,9 +45,13 @@ export class InspectorPaneState {
         private readonly getCalendars?: () => AppCalendar[] | undefined,
     ) {
         const isOpen = () => this.getTarget() !== undefined;
-        this.tasksQuery = useAutoQuery(commands.queryTasks, allTasks, { enabled: isOpen });
+        this.tasksQuery = useAutoQuery(commands.queryTasks, allTasks, {
+            enabled: isOpen,
+            scope: 'tasks',
+        });
         this.eventsQuery = useAutoQuery(commands.queryEvents, allEvents, {
             enabled: () => this.getTarget()?.type === 'event',
+            scope: 'events',
         });
         this.tagsQuery = useTags(isOpen);
         this.calendarsQuery = getCalendars === undefined || untrack(() => getCalendars() === undefined)

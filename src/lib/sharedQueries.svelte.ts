@@ -4,9 +4,11 @@ import { createStaleGuard } from './asyncState.svelte';
 import {
     commands,
     events,
+    matchesStoreScope,
     safeInvoke,
     type AppError,
     type AutoQueryResult,
+    type StoreQueryScope,
 } from './safeInvoke.svelte';
 
 /**
@@ -25,7 +27,10 @@ class SharedQuery<T> implements AutoQueryResult<T, AppError> {
     private unlisten: UnlistenFn | undefined;
     private readonly guard = createStaleGuard();
 
-    constructor(private readonly command: () => Promise<T>) {}
+    constructor(
+        private readonly command: () => Promise<T>,
+        private readonly scope: StoreQueryScope,
+    ) {}
 
     get data(): T | undefined {
         return this._data;
@@ -59,8 +64,10 @@ class SharedQuery<T> implements AutoQueryResult<T, AppError> {
         this.active = true;
         const gen = ++this.listenGen;
         void this.fetchNow();
-        void events.storeUpdated.listen(() => {
-            if (this.active && gen === this.listenGen) void this.fetchNow();
+        void events.storeUpdated.listen((event) => {
+            if (!this.active || gen !== this.listenGen) return;
+            if (!matchesStoreScope(event.payload, this.scope)) return;
+            void this.fetchNow();
         }).then((unlisten) => {
             if (!this.active || gen !== this.listenGen) {
                 unlisten();
@@ -96,8 +103,14 @@ class SharedQuery<T> implements AutoQueryResult<T, AppError> {
     }
 }
 
-const activeCalendarsQuery = new SharedQuery<AppCalendar[]>(() => commands.getActiveCalendars());
-const tagsQuery = new SharedQuery<string[]>(() => commands.listTags());
+const activeCalendarsQuery = new SharedQuery<AppCalendar[]>(
+    () => commands.getActiveCalendars(),
+    'calendars',
+);
+const tagsQuery = new SharedQuery<string[]>(
+    () => commands.listTags(),
+    ['tasks', 'events'],
+);
 
 /** Shared window-level reactive query for `commands.getActiveCalendars`. */
 export function useActiveCalendars(

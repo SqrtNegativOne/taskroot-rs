@@ -8,7 +8,7 @@ use tauri_specta::Event;
 use crate::error::AppError;
 use crate::features::calendar::account::{Account, AccountRegistry, AccountService};
 use crate::features::calendar::CalendarInfo;
-use crate::ipc_events::{AccountChanged, StoreUpdated};
+use crate::ipc_events::{AccountChanged, StoreChangeScope};
 
 /// What the connect screen and the settings account card display.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, Type)]
@@ -139,6 +139,5 @@ fn emit_account_changed(app: &AppHandle, account_changed: bool) {
     if account_changed {
         let _ = AccountChanged.emit(app);
     }
-    let _ = StoreUpdated.emit(app);
-    crate::features::stopwatch::notify_focus_feed(app);
+    super::session::emit_store_updated(app, StoreChangeScope::all());
 }

@@ -54,7 +54,7 @@
         contextMenu = { task, x: e.clientX, y: e.clientY };
     }
     
-    let pastDueQuery = useAutoQuery(commands.getPastDueTaskIds);
+    let pastDueQuery = useAutoQuery(commands.getPastDueTaskIds, { scope: ['tasks', 'events'] });
     let pastDueTaskIds = $derived(new Set(pastDueQuery.data ?? []));
 
     const ownCalendarsQuery = untrack(() => propCalendars === undefined)
@@ -64,7 +64,10 @@
 
     const TASK_QUERY_DEBOUNCE_MS = 150;
 
-    let tasksQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(query), { debounceMs: TASK_QUERY_DEBOUNCE_MS });
+    let tasksQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(query), {
+        debounceMs: TASK_QUERY_DEBOUNCE_MS,
+        scope: 'tasks',
+    });
 
     const filterColumns = TASK_FILTER_COLUMNS.map(({ id, label, filterType }) => ({ id, label, filterType }));
     const sortColumns = TASK_SORT_COLUMNS.map(({ id, label }) => ({ id, label }));

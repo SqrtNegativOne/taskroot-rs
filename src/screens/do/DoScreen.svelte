@@ -9,7 +9,10 @@
     let isBreak = $derived(stopwatchState.isBreak);
     let showRestOverride = $derived(isBreak);
 
-    let tasksQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(), { debounceMs: 150 });
+    let tasksQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(), {
+        debounceMs: 150,
+        scope: 'tasks',
+    });
     let tasks = $derived(tasksQuery.data ?? []);
 </script>
 

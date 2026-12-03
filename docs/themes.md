@@ -47,7 +47,7 @@ exceptions can override any semantic token inside `:root[data-theme='…']`.
    fallback).
 2. Import it from `src/lib/themes/index.css` before `tokens.css`.
 3. Add the variant to `ColourScheme` in `src-tauri/src/settings/colour_scheme.rs`
-   and its option to `#[setting(options = …)]` in `src-tauri/src/settings/mod.rs`.
+   and its option to `COLOUR_SCHEME_OPTIONS` in `src-tauri/src/settings/metadata.rs`.
 4. Run backend checks to validate and regenerate bindings, run frontend checks,
    and extend `tests/e2e/themes.spec.ts`.
 5. Update the list at the top of this doc and inspect text, selected states and

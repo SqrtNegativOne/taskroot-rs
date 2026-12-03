@@ -13,8 +13,8 @@ use crate::features::stopwatch::{
     credits, notify_focus_feed, reschedule_break_expiry, sync_break_expiry, with_manager,
     StopwatchLabelSource, StopwatchManager, StopwatchState, StopwatchTransition,
 };
-use crate::ipc::session::{client_for, settings_state, store_state};
-use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
+use crate::ipc::session::{client_for, emit_store_updated, settings_state, store_state};
+use crate::ipc_events::{StopwatchUpdated, StoreChangeScope};
 
 // Keep `StopwatchHistoryKind` referenced so bindings keep exporting it via `ipc/mod.rs`.
 const _: Option<StopwatchHistoryKind> = None;
@@ -51,7 +51,7 @@ pub(crate) async fn credit_time_spent(
         }
     };
     if credits::credit_entries(&state, &client, entries).await {
-        let _ = StoreUpdated.emit(app);
+        emit_store_updated(app, StoreChangeScope::tasks());
     }
 }
 
@@ -83,7 +83,7 @@ pub(crate) async fn flush_and_credit_on_exit(app: &tauri::AppHandle) {
         reschedule_break_expiry(app).await;
         emit(app, hydrated);
         if credited {
-            let _ = StoreUpdated.emit(app);
+            emit_store_updated(app, StoreChangeScope::tasks());
         }
     }
 }
@@ -104,7 +104,7 @@ pub(crate) async fn clear_account_focus(app: &tauri::AppHandle) {
             reschedule_break_expiry(app).await;
             emit(app, cleared);
             if credited {
-                let _ = StoreUpdated.emit(app);
+                emit_store_updated(app, StoreChangeScope::tasks());
             }
         }
         Ok(None) => {}

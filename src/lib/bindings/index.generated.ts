@@ -640,7 +640,13 @@ export type StopwatchState = {
 
 export type StopwatchUpdated = StopwatchState;
 
-export type StoreUpdated = null;
+export type StoreChangeScope = {
+	tasks: boolean,
+	events: boolean,
+	calendars: boolean,
+};
+
+export type StoreUpdated = StoreChangeScope;
 
 export type Tag = {
 	id: string,

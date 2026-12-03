@@ -47,7 +47,8 @@ relative to `src-tauri/src/`. Read the affected reference doc before editing:
   [calendar feature](src/features/calendar/README.md).
 - Keep loading outside the store lock and apply under `Store::revision()`; every
   resource or collection mutation must bump the revision.
-- Follow [settings](../docs/settings.md) for `AppSettings` and `#[setting(..)]`.
+- Follow [settings](../docs/settings.md) for `AppSettings`, `SettingPatch` and
+  `settings/metadata.rs`.
 - For shared `#[derive(specta::Type)]` types, timestamps export as JS `number`
   (via `specta_builder().dangerously_cast_bigints_to_number()`) and bindings
   regenerate into `src/lib/bindings/index.generated.ts` during

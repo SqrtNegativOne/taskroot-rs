@@ -14,7 +14,7 @@
 
     let { wrapDate, tomorrow, isYesterday }: Props = $props();
 
-    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks);
+    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks, { scope: 'tasks' });
     const historyQuery = useAutoQuery(commands.getStopwatchHistory);
 
     let tasks = $derived(tasksQuery.data ?? []);

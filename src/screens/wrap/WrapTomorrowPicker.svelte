@@ -26,6 +26,7 @@
     const tomorrowMarkersQuery = useAutoQuery(
         commands.queryTaskDates,
         () => taskDates({ startDate: tomorrowYmd, endDate: tomorrowYmd }),
+        { scope: 'tasks' },
     );
 
     let tomorrowMarkers = $derived(

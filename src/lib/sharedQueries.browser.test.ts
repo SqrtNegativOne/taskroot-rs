@@ -4,8 +4,11 @@ import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import type { EventCallback } from '@tauri-apps/api/event';
 import { mockTauriInvoke } from '../test/tauriMock';
 import { makeEvent } from '../test/factories';
-import type { AppCalendar, AppTask } from './domain';
+import type { AppCalendar, AppTask, StoreChangeScope } from './domain';
 import { mountEffectRoot } from './effectRootHarness.svelte';
+import { allEvents, allTasks, eventInstances } from './queries';
+import { commands, useAutoQuery } from './safeInvoke.svelte';
+import { emptyFilterGroup } from './domain';
 import { useActiveCalendars, useTags } from './sharedQueries.svelte';
 import EventFilterButton from '../components/EventFilterButton.svelte';
 import InspectorPane from '../components/inspector-pane/InspectorPane.svelte';
@@ -42,9 +45,11 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 const tauri = mockTauriInvoke();
 
-function publishStoreUpdated(): void {
+const ALL_SCOPES: StoreChangeScope = { tasks: true, events: true, calendars: true };
+
+function publishStoreUpdated(payload: StoreChangeScope = ALL_SCOPES): void {
     for (const handler of eventMock.listeners.get('store-updated') ?? []) {
-        handler({ event: 'store-updated', id: 1, payload: null });
+        handler({ event: 'store-updated', id: 1, payload });
     }
 }
 
@@ -272,5 +277,77 @@ describe('lazy InspectorPaneState queries', () => {
         expect(invokeCount('query_events')).toBe(eventsBefore);
         expect(invokeCount('list_tags')).toBe(tagsBefore);
         expect(invokeCount('get_active_calendars')).toBe(calendarsBefore);
+    });
+});
+
+describe('StoreChangeScope query invalidation', () => {
+    beforeEach(() => {
+        tauri.reset();
+        eventMock.listeners.clear();
+        eventMock.deferredListens.length = 0;
+        eventMock.deferNextListen = false;
+        tauri.stubCommandValue('get_active_calendars', []);
+        tauri.stubCommandValue('list_tags', []);
+        tauri.stubCommandValue('query_tasks', []);
+        tauri.stubCommandValue('query_events', []);
+        tauri.stubCommandValue('query_event_instances', []);
+    });
+
+    it('routes tasks-only, events-only, and calendars-only store-updated events to matching scopes only', async () => {
+        const range = { startDate: '2026-10-01', endDate: '2026-10-31' };
+        const dispose = mountEffectRoot(() => {
+            useActiveCalendars();
+            useTags();
+            useAutoQuery(commands.queryTasks, allTasks, { scope: 'tasks' });
+            useAutoQuery(commands.queryEvents, allEvents, { scope: 'events' });
+            useAutoQuery(
+                commands.queryEventInstances,
+                () => eventInstances(range, emptyFilterGroup(), ''),
+                { scope: ['events', 'tasks'] },
+            );
+        });
+        flushSync();
+
+        try {
+            await waitFor(() => {
+                expect(invokeCount('get_active_calendars')).toBe(1);
+                expect(invokeCount('list_tags')).toBe(1);
+                expect(invokeCount('query_tasks')).toBe(1);
+                expect(invokeCount('query_events')).toBe(1);
+                expect(invokeCount('query_event_instances')).toBe(1);
+            });
+
+            // 1. tasks-only skips calendars and raw events, refreshes tasks, tags, and event instances.
+            publishStoreUpdated({ tasks: true, events: false, calendars: false });
+            await waitFor(() => {
+                expect(invokeCount('query_tasks')).toBe(2);
+                expect(invokeCount('list_tags')).toBe(2);
+                expect(invokeCount('query_event_instances')).toBe(2);
+            });
+            expect(invokeCount('get_active_calendars')).toBe(1);
+            expect(invokeCount('query_events')).toBe(1);
+
+            // 2. events-only skips tasks and calendars, refreshes raw events, tags, and event instances.
+            publishStoreUpdated({ tasks: false, events: true, calendars: false });
+            await waitFor(() => {
+                expect(invokeCount('query_events')).toBe(2);
+                expect(invokeCount('list_tags')).toBe(3);
+                expect(invokeCount('query_event_instances')).toBe(3);
+            });
+            expect(invokeCount('query_tasks')).toBe(2);
+            expect(invokeCount('get_active_calendars')).toBe(1);
+
+            // 3. calendars-only skips tasks, events, tags, and event instances, refreshes calendars only.
+            publishStoreUpdated({ tasks: false, events: false, calendars: true });
+            await waitFor(() => {
+                expect(invokeCount('get_active_calendars')).toBe(2);
+            });
+            expect(invokeCount('query_tasks')).toBe(2);
+            expect(invokeCount('query_events')).toBe(2);
+            expect(invokeCount('list_tags')).toBe(3);
+            expect(invokeCount('query_event_instances')).toBe(3);
+        } finally {
+            dispose();
+        }
     });
 });

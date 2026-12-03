@@ -83,7 +83,10 @@
         adjustOpacity(event.deltaY < 0 ? 0.05 : -0.05);
     }
 
-    let listQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(), { debounceMs: 150 });
+    let listQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(), {
+        debounceMs: 150,
+        scope: 'tasks',
+    });
     let tasks = $derived(listQuery.data ?? []);
 
     let activeTask = $derived.by<AppTask | undefined>(() => {

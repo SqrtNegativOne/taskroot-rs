@@ -1,11 +1,27 @@
 import { ResultAsync } from 'neverthrow';
 import type { AppError } from './errors';
-import { commands, events } from './bindings/index.generated';
+import { commands, events, type StoreChangeScope } from './bindings/index.generated';
 import { createDebouncer, createStaleGuard } from './asyncState.svelte';
 
 export { commands, events };
 export type { AppError, AppErrorCode } from './errors';
 export { describeAppError, normalizeAppError, unknownAppError } from './errors';
+
+export type StoreScopeKey = 'tasks' | 'events' | 'calendars';
+export type StoreQueryScope = StoreScopeKey | 'all' | readonly StoreScopeKey[];
+
+/**
+ * Returns whether a `store-updated` payload invalidates a query with `scope`.
+ * Defaults to `'all'` (always refresh); also refreshes if a payload is absent.
+ */
+export function matchesStoreScope(
+    payload: StoreChangeScope | null | undefined,
+    scope: StoreQueryScope = 'all',
+): boolean {
+    if (scope === 'all' || payload === null || payload === undefined) return true;
+    if (typeof scope === 'string') return payload[scope];
+    return scope.some((key) => payload[key]);
+}
 
 /**
  * Wraps a `tauri-specta` command promise in a `ResultAsync` from `neverthrow`,
@@ -21,6 +37,7 @@ interface UseTauriQueryOptions<T, Args extends unknown[], E> {
     enabled?: () => boolean;
     initialData?: T;
     onError?: (error: E) => void;
+    scope?: StoreQueryScope;
 }
 
 export interface AutoQueryResult<T, E = AppError> {
@@ -71,8 +88,9 @@ export function useTauriQuery<T, Args extends unknown[] = [], E = AppError>(
         let isCleanedUp = false;
         let unlisten: import('@tauri-apps/api/event').UnlistenFn | undefined;
 
-        void events.storeUpdated.listen(() => {
+        void events.storeUpdated.listen((event) => {
             if (isCleanedUp) return;
+            if (!matchesStoreScope(event.payload, options.scope)) return;
             const argsToUse = lastArgs ?? options.args;
             if (argsToUse !== undefined) {
                 void dispatch(argsToUse);

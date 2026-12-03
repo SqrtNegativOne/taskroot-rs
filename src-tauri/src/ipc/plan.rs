@@ -1,7 +1,5 @@
 //! Plan-screen queries: tasks, raw events and render-ready event instances.
 
-use tauri_specta::Event;
-
 use crate::error::AppError;
 use crate::features::calendar::{ops, query};
 use crate::features::calendar::{
@@ -11,8 +9,8 @@ use crate::features::calendar::{
     AppEvent, AppEventFilter, AppEventSort, AppTask, AppTaskFilter, AppTaskSort, FilterGroup,
     TaskDateInstance,
 };
-use crate::ipc::session::{client_for, store_state};
-use crate::ipc_events::StoreUpdated;
+use crate::ipc::session::{client_for, emit_store_updated, store_state};
+use crate::ipc_events::StoreChangeScope;
 
 /// # Errors
 ///
@@ -106,8 +104,7 @@ pub async fn rename_tag(
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
     ops::rename_tag(&state, &client, &from, &to).await?;
-    let _ = StoreUpdated.emit(&app);
-    crate::features::stopwatch::notify_focus_feed(&app);
+    emit_store_updated(&app, StoreChangeScope::tasks_and_events());
     Ok(())
 }
 

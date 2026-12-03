@@ -13,8 +13,8 @@
     import { computeStats, formatDuration } from './metrics';
     import './stats.css';
 
-    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks);
-    const eventsQuery = useAutoQuery(commands.queryEvents, allEvents);
+    const tasksQuery = useAutoQuery(commands.queryTasks, allTasks, { scope: 'tasks' });
+    const eventsQuery = useAutoQuery(commands.queryEvents, allEvents, { scope: 'events' });
     const historyQuery = useAutoQuery(commands.getStopwatchHistory);
     const tagsQuery = useTags();
 

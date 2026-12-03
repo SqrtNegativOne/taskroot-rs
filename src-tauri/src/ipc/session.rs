@@ -7,10 +7,19 @@ use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::features::calendar::{account::ClientLease, StoreState};
-use crate::ipc_events::StoreUpdated;
+use crate::ipc_events::{StoreChangeScope, StoreUpdated};
 use crate::settings::SettingsState;
 
 pub(crate) use crate::features::calendar::app_calendar;
+
+/// Emit a scoped [`StoreUpdated`] event and wake the localhost focus feed when
+/// tasks or calendars changed.
+pub(crate) fn emit_store_updated(app: &AppHandle, scope: StoreChangeScope) {
+    let _ = StoreUpdated(scope).emit(app);
+    if scope.tasks || scope.calendars {
+        crate::features::stopwatch::notify_focus_feed(app);
+    }
+}
 
 /// How many times the startup load retries a transient transport failure.
 ///
@@ -60,8 +69,7 @@ pub(crate) async fn load_all(app: &AppHandle) -> Result<(), AppError> {
     super::accounts::service(app)?.refresh(&state).await?;
 
     super::stopwatch::emit_hydrated_snapshot(app).await;
-    let _ = StoreUpdated.emit(app);
-    crate::features::stopwatch::notify_focus_feed(app);
+    emit_store_updated(app, StoreChangeScope::all());
     Ok(())
 }
 

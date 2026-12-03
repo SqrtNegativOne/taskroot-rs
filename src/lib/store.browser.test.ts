@@ -32,9 +32,9 @@ import { store } from './store.svelte';
 
 const tauri = mockTauriInvoke();
 
-function publish(name: string): void {
+function publish(name: string, payload: unknown = null): void {
     for (const handler of eventMock.listeners.get(name) ?? []) {
-        handler({ event: name, id: 1, payload: null });
+        handler({ event: name, id: 1, payload });
     }
 }
 
@@ -74,7 +74,7 @@ describe('AppStore IPC & event contract', () => {
     it('does not re-fetch settings on store-updated', async () => {
         tauri.stubCommandValue('get_settings', { colour_scheme: 'ember' });
 
-        publish('store-updated');
+        publish('store-updated', { tasks: true, events: true, calendars: true });
         await Promise.resolve();
         await Promise.resolve();
 

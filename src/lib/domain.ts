@@ -43,6 +43,7 @@ export type {
     StopwatchLabelSource,
     StopwatchPhase,
     StopwatchState,
+    StoreChangeScope,
     Tag,
     TaskAlarmAnchor,
     TaskAlarmTrigger,

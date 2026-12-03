@@ -117,7 +117,7 @@
     const timeline = createInfiniteTimeline(() => numDays);
 
     const eventsQuery = useAutoQuery(commands.queryEventInstances, () =>
-        eventInstances(timeline.dateRange, eventFilters, ''), { debounceMs: 150 });
+        eventInstances(timeline.dateRange, eventFilters, ''), { debounceMs: 150, scope: ['events', 'tasks'] });
 
     const ownCalendarsQuery = untrack(() => propCalendars === undefined)
         ? useActiveCalendars()
