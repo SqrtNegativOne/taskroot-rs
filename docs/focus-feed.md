@@ -9,11 +9,12 @@ working on.
 
 Open **Settings -> Integrations -> Focus feed**:
 
-- **Enable Focus Feed** turns the local server on.
-- **Focus Feed Port** selects the loopback port (default `8765`).
+- **Enable Focus Feed** turns the local server on or off immediately.
+- **Focus Feed Port** selects the loopback port (default `8765`, valid `1024`–`65535`).
 
-Changes apply after Taskroot restarts. The server binds to `127.0.0.1` only; it
-is not reachable from other machines.
+Changes apply live without restarting Taskroot (`FocusFeedController` starts,
+stops, or rebinds the listener in place). The server binds to `127.0.0.1` only;
+it is not reachable from other machines.
 
 ## Endpoints
 
@@ -46,7 +47,8 @@ Returns one JSON snapshot:
 | `list` | The task list's display name, when known. |
 
 `title`, `tags` and `list` are read from the live store, so renaming a task is
-reflected without reselecting it. The snapshot is rebuilt every 500 ms.
+reflected without reselecting it. Snapshots are pushed on stopwatch/store change
+(plus a single one-shot timer when a timed pause expires) rather than polling.
 
 ### `GET /focus/events`
 
@@ -84,6 +86,6 @@ every few seconds, or keep one `/focus/events` connection open.
 
 - The feed has no authentication and does not send CORS headers. It is meant for
   native local applications; a web page cannot read it cross-origin.
-- The server runs for the lifetime of the process. To move it to another port,
-  change the setting and restart Taskroot.
+- Toggling the feed or changing its port reconfigures the listener live; active
+  SSE streams close cleanly when stopped or rebound.
 - No task data is written to the calendar by the feed; it is read-only.

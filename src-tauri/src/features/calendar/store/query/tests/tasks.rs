@@ -11,7 +11,7 @@ fn status_filter_includes_and_excludes() {
     let open = query_tasks(
         &tasks,
         &FilterGroup::from(vec![filter(
-            AppTaskFilterColumn::Status,
+            TaskFilterColumn::Status,
             FilterOperator::IsNot,
             json!(["done"]),
         )]),
@@ -35,7 +35,7 @@ fn tags_filter_matches_by_name() {
     let matched = query_tasks(
         &tasks,
         &FilterGroup::from(vec![filter(
-            AppTaskFilterColumn::Tags,
+            TaskFilterColumn::Tags,
             FilterOperator::Is,
             json!(["work"]),
         )]),
@@ -53,7 +53,7 @@ fn title_sort_is_case_insensitive_and_ties_break_by_id() {
         &tasks,
         &FilterGroup::default(),
         &[AppTaskSort {
-            column: Some(AppTaskFilterColumn::Title),
+            column: Some(TaskFilterColumn::Title),
             direction: Some(SortDirection::Asc),
         }],
         "",
@@ -74,7 +74,7 @@ fn created_sort_uses_added_timestamp_not_id() {
         &tasks,
         &FilterGroup::default(),
         &[AppTaskSort {
-            column: Some(AppTaskFilterColumn::Added),
+            column: Some(TaskFilterColumn::Added),
             direction: Some(SortDirection::Asc),
         }],
         "",
@@ -109,7 +109,7 @@ fn start_date_filters_compare_calendar_days() {
     let before = query_tasks(
         &tasks,
         &FilterGroup::from(vec![filter(
-            AppTaskFilterColumn::Start,
+            TaskFilterColumn::Start,
             FilterOperator::OnOrBefore,
             json!("2026-09-08"),
         )]),
@@ -122,7 +122,7 @@ fn start_date_filters_compare_calendar_days() {
     let after = query_tasks(
         &tasks,
         &FilterGroup::from(vec![filter(
-            AppTaskFilterColumn::Start,
+            TaskFilterColumn::Start,
             FilterOperator::After,
             json!("2026-09-08"),
         )]),
@@ -135,7 +135,7 @@ fn start_date_filters_compare_calendar_days() {
     let on_day = query_tasks(
         &tasks,
         &FilterGroup::from(vec![filter(
-            AppTaskFilterColumn::Start,
+            TaskFilterColumn::Start,
             FilterOperator::Is,
             json!("2026-09-10"),
         )]),

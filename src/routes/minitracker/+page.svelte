@@ -74,7 +74,7 @@
         if (percentage === Math.round(baseAlpha * 100)) return;
         baseAlpha = percentage / 100;
         if (store.settings) store.settings.tracker_opacity = percentage;
-        void safeInvoke(commands.updateSetting('tracker_opacity', percentage));
+        void safeInvoke(commands.updateSetting({ key: 'tracker_opacity', value: percentage }));
     }
 
     function handleWheel(event: WheelEvent): void {

@@ -85,7 +85,7 @@ export const commands = {
 	 * 
 	 *  Returns an error if the store is not initialized.
 	 */
-	queryTasks: (filters: FilterGroup<AppTaskFilter>, sort: AppTaskSort[], query: string, options?: InvokeOptions) => __TAURI_INVOKE<AppTask[]>("query_tasks", { filters, sort, query }, options),
+	queryTasks: (filters: FilterGroup<FilterCondition<TaskFilterColumn>>, sort: SortSpec<TaskFilterColumn>[], query: string, options?: InvokeOptions) => __TAURI_INVOKE<AppTask[]>("query_tasks", { filters, sort, query }, options),
 	/**
 	 *  Return raw events for the inspector (wire-shaped for the write path).
 	 * 
@@ -93,7 +93,7 @@ export const commands = {
 	 * 
 	 *  Returns an error if the store is not initialized.
 	 */
-	queryEvents: (filters: FilterGroup<AppEventFilter>, sort: AppEventSort[], query: string, options?: InvokeOptions) => __TAURI_INVOKE<AppEvent[]>("query_events", { filters, sort, query }, options),
+	queryEvents: (filters: FilterGroup<FilterCondition<EventFilterColumn>>, sort: SortSpec<EventFilterColumn>[], query: string, options?: InvokeOptions) => __TAURI_INVOKE<AppEvent[]>("query_events", { filters, sort, query }, options),
 	/**
 	 *  Return render-ready instances so callers never parse wire timestamps.
 	 * 
@@ -101,7 +101,7 @@ export const commands = {
 	 * 
 	 *  Returns an error if the store is not initialized.
 	 */
-	queryEventInstances: (filters: FilterGroup<AppEventFilter>, sort: AppEventSort[], query: string, startDate: string | null, endDate: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventInstance[]>("query_event_instances", { filters, sort, query, startDate, endDate }, options),
+	queryEventInstances: (filters: FilterGroup<FilterCondition<EventFilterColumn>>, sort: SortSpec<EventFilterColumn>[], query: string, startDate: string | null, endDate: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventInstance[]>("query_event_instances", { filters, sort, query, startDate, endDate }, options),
 	/**
 	 *  Return task start/due markers inside a local date window.
 	 * 
@@ -127,7 +127,6 @@ export const commands = {
 	 *  read-only, the account/store is unavailable, or a `CalDAV` write fails.
 	 */
 	renameTag: (from: string, to: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_tag", { from, to }, options),
-	getTaskSchema: (options?: InvokeOptions) => __TAURI_INVOKE<AppTaskColumnDef[]>("get_task_schema", undefined, options),
 	windowRestoreMain: (options?: InvokeOptions) => __TAURI_INVOKE<void>("window_restore_main", undefined, options),
 	/**
 	 *  # Errors
@@ -209,16 +208,12 @@ export const commands = {
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	resetStopwatch: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("reset_stopwatch", undefined, options),
-	/**
-	 *  The settings screen's tab/section/setting metadata, derived from the
-	 *  `#[setting(..)]` attributes on [`AppSettings`].
-	 */
+	/**  The settings screen's tab/section/setting metadata. */
 	getSettingsSchema: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsSchema>("get_settings_schema", undefined, options),
 	/**
 	 *  # Errors
 	 * 
-	 *  Returns an error when the store is not initialized or `settings.json` cannot
-	 *  be read.
+	 *  Returns an error when the settings state is not initialized.
 	 */
 	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings>("get_settings", undefined, options),
 	/**
@@ -227,8 +222,7 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when the store is not initialized or `ui-state.json` cannot
-	 *  be read.
+	 *  Returns an error when the settings state is not initialized.
 	 */
 	getUiState: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("get_ui_state", { key }, options),
 	/**
@@ -236,18 +230,20 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when the store is not initialized or `ui-state.json` cannot
-	 *  be written.
+	 *  Returns an error when the settings state is not initialized or `ui-state.json`
+	 *  cannot be written.
 	 */
 	setUiState: (key: string, value: Value, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_state", { key, value }, options),
 	/**
+	 *  Validate, persist, and apply live side effects for one setting update.
+	 * 
 	 *  # Errors
 	 * 
-	 *  Returns [`AppError::InvalidInput`] for a known setting whose value does not
-	 *  match the field type, and a store error when `settings.json` cannot be
-	 *  written.
+	 *  Returns [`AppError::InvalidInput`] when the value violates bounds/options,
+	 *  [`AppError::Store`] when `settings.json` cannot be written, or
+	 *  [`AppError::Internal`] when a live runtime hook (window/focus-feed) fails.
 	 */
-	updateSetting: (key: string, value: Value, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_setting", { key, value }, options),
+	updateSetting: (patch: SettingPatch, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_setting", { patch }, options),
 	/**
 	 *  # Errors
 	 *  Returns registry storage failures.
@@ -385,19 +381,6 @@ export type AppEvent = {
 	timezone?: string | null,
 };
 
-export type AppEventFilter = {
-	column: AppEventFilterColumn | null,
-	operator: FilterOperator | null,
-	value: Value | null,
-};
-
-export type AppEventFilterColumn = "remotecollectionid" | "title" | "priority" | "tags" | "status";
-
-export type AppEventSort = {
-	column: AppEventFilterColumn | null,
-	direction: SortDirection | null,
-};
-
 export type AppSettings = {
 	colour_scheme?: ColourScheme,
 	default_task_list?: string,
@@ -451,26 +434,6 @@ export type AppTask = {
 	etag?: string | null,
 };
 
-export type AppTaskColumnDef = {
-	id: AppTaskFilterColumn,
-	label: string,
-	filter_type: FilterType,
-	sortable: boolean,
-};
-
-export type AppTaskFilter = {
-	column: AppTaskFilterColumn | null,
-	operator: FilterOperator | null,
-	value: Value | null,
-};
-
-export type AppTaskFilterColumn = "id" | "title" | "status" | "priority" | "tags" | "added" | "remotecollectionid" | "start" | "due";
-
-export type AppTaskSort = {
-	column: AppTaskFilterColumn | null,
-	direction: SortDirection | null,
-};
-
 export type AppTaskStatus = "todo" | "next-up" | "done" | "cancelled";
 
 export type BackendErrorCode = "not-found" | "auth" | "remote" | "invalid-input" | "store" | "conflict" | "gone" | "not-ready" | "internal";
@@ -497,6 +460,8 @@ export type CollectionId = string;
 export type Color = string;
 
 export type ColourScheme = "slate" | "ember";
+
+export type EventFilterColumn = "remoteCollectionId" | "title" | "priority" | "tags" | "status";
 
 export type EventId = string;
 
@@ -550,6 +515,12 @@ export type EventStatus = "confirmed" | "tentative" | "cancelled";
 /**  The one place that normalizes a mirrored event into render-ready timing. */
 export type EventTiming = { kind: "allDay"; startDate: string; endDateExclusive: string } | { kind: "timed"; start: string; end: string; timezone: string | null };
 
+export type FilterCondition<C> = {
+	column: C | null,
+	operator: FilterOperator | null,
+	value: Value | null,
+};
+
 export type FilterGroup<F> = {
 	operator: LogicalOperator,
 	children: FilterNode<F>[],
@@ -558,8 +529,6 @@ export type FilterGroup<F> = {
 export type FilterNode<F> = { kind: "condition"; filter: F } | { kind: "group"; operator: LogicalOperator; children: FilterNode<F>[] };
 
 export type FilterOperator = "is" | "is not" | "is empty" | "is not empty" | "contains" | "does not contain" | "before" | "after" | "on or before" | "on or after";
-
-export type FilterType = "Text" | "Number" | "Date" | ({ Enum: string[] }) & { Relation?: never } | ({ Relation: string }) & { Enum?: never };
 
 /**  `GEO` (`RFC 5545` §3.8.1.6), the point tasks.org stores a geofence at. */
 export type GeoPoint = {
@@ -579,7 +548,7 @@ export type ScreenEffect = null;
 export type SettingKind = "select" | "checkbox" | "number" | "time" | "calendar";
 
 /**
- *  One setting's presentation metadata, generated by `#[derive(SettingsMeta)]`.
+ *  One setting's presentation metadata.
  * 
  *  Serialized into the `get_settings_schema` payload. `section` is not serialized:
  *  it only routes the setting into the right tab/section during assembly.
@@ -602,6 +571,9 @@ export type SettingOption = {
 	label: string,
 };
 
+/**  Typed, tagged patch for updating a single field of [`AppSettings`]. */
+export type SettingPatch = { key: "colour_scheme"; value: ColourScheme } | { key: "default_task_list"; value: string } | { key: "default_event_list"; value: string } | { key: "earliest_wake_up_time"; value: number } | { key: "default_task_duration"; value: number } | { key: "clock_style"; value: ClockStyle } | { key: "flowtime_break_divisor"; value: number } | { key: "pause_minutes"; value: number } | { key: "mini_tracker_enabled"; value: boolean } | { key: "tracker_opacity"; value: number } | { key: "focus_feed_enabled"; value: boolean } | { key: "focus_feed_port"; value: number };
+
 export type SettingSection = {
 	name: string,
 	settings: SettingMeta[],
@@ -620,6 +592,11 @@ export type SettingsSchema = {
 export type SettingsUpdated = null;
 
 export type SortDirection = "asc" | "desc";
+
+export type SortSpec<C> = {
+	column: C | null,
+	direction: SortDirection | null,
+};
 
 export type StopwatchHistoryEntry = {
 	kind: StopwatchHistoryKind,
@@ -713,6 +690,8 @@ export type TaskDateKind = "start" | "due";
 
 /**  A task date normalized for rendering: a floating day or a timed instant. */
 export type TaskDateTiming = { kind: "allDay"; date: string } | { kind: "timed"; start: string; timezone: string | null };
+
+export type TaskFilterColumn = "id" | "title" | "status" | "priority" | "tags" | "added" | "remoteCollectionId" | "start" | "due";
 
 export type TaskId = string;
 

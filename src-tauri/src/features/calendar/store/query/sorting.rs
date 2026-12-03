@@ -1,6 +1,6 @@
 use crate::features::calendar::domain::{
-    AppEvent, AppEventFilterColumn, AppEventSort, AppTask, AppTaskFilterColumn, AppTaskSort,
-    AppTaskStatus, CollectionId, EventStatus, SortDirection, Tag,
+    AppEvent, AppEventSort, AppTask, AppTaskSort, AppTaskStatus, CollectionId, EventFilterColumn,
+    EventStatus, SortDirection, Tag, TaskFilterColumn,
 };
 use std::cmp::Ordering;
 
@@ -8,7 +8,7 @@ use super::columns::priority_number;
 
 pub(super) fn compare_events(a: &AppEvent, b: &AppEvent, sorts: &[AppEventSort]) -> Ordering {
     for sort in sorts {
-        let Some(column) = &sort.column else {
+        let Some(column) = sort.column else {
             continue;
         };
         let ordering = apply_direction(compare_event_column(a, b, column), sort.direction.as_ref());
@@ -19,19 +19,19 @@ pub(super) fn compare_events(a: &AppEvent, b: &AppEvent, sorts: &[AppEventSort])
     a.id.as_str().cmp(b.id.as_str())
 }
 
-fn compare_event_column(a: &AppEvent, b: &AppEvent, column: &AppEventFilterColumn) -> Ordering {
+fn compare_event_column(a: &AppEvent, b: &AppEvent, column: EventFilterColumn) -> Ordering {
     match column {
-        AppEventFilterColumn::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-        AppEventFilterColumn::Status => {
+        EventFilterColumn::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+        EventFilterColumn::Status => {
             event_status_rank(a.status.as_ref()).cmp(&event_status_rank(b.status.as_ref()))
         }
-        AppEventFilterColumn::Priority => {
+        EventFilterColumn::Priority => {
             priority_number(a.priority.as_ref()).cmp(&priority_number(b.priority.as_ref()))
         }
-        AppEventFilterColumn::Tags => {
+        EventFilterColumn::Tags => {
             tag_names(a.tags.as_deref()).cmp(&tag_names(b.tags.as_deref()))
         }
-        AppEventFilterColumn::Remotecollectionid => {
+        EventFilterColumn::RemoteCollectionId => {
             collection_href(a.remote_collection_id.as_ref())
                 .cmp(collection_href(b.remote_collection_id.as_ref()))
         }
@@ -40,7 +40,7 @@ fn compare_event_column(a: &AppEvent, b: &AppEvent, column: &AppEventFilterColum
 
 pub(super) fn compare_tasks(a: &AppTask, b: &AppTask, sorts: &[AppTaskSort]) -> Ordering {
     for sort in sorts {
-        let Some(column) = &sort.column else {
+        let Some(column) = sort.column else {
             continue;
         };
         let ordering = apply_direction(compare_task_column(a, b, column), sort.direction.as_ref());
@@ -51,23 +51,23 @@ pub(super) fn compare_tasks(a: &AppTask, b: &AppTask, sorts: &[AppTaskSort]) -> 
     a.id.as_str().cmp(b.id.as_str())
 }
 
-fn compare_task_column(a: &AppTask, b: &AppTask, column: &AppTaskFilterColumn) -> Ordering {
+fn compare_task_column(a: &AppTask, b: &AppTask, column: TaskFilterColumn) -> Ordering {
     match column {
-        AppTaskFilterColumn::Id => a.id.as_str().cmp(b.id.as_str()),
-        AppTaskFilterColumn::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-        AppTaskFilterColumn::Status => {
+        TaskFilterColumn::Id => a.id.as_str().cmp(b.id.as_str()),
+        TaskFilterColumn::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+        TaskFilterColumn::Status => {
             status_rank(a.status.as_ref()).cmp(&status_rank(b.status.as_ref()))
         }
-        AppTaskFilterColumn::Priority => {
+        TaskFilterColumn::Priority => {
             priority_number(a.priority.as_ref()).cmp(&priority_number(b.priority.as_ref()))
         }
-        AppTaskFilterColumn::Start => compare_opt(a.start, b.start),
-        AppTaskFilterColumn::Due => compare_opt(a.due, b.due),
-        AppTaskFilterColumn::Added => compare_opt(a.added, b.added),
-        AppTaskFilterColumn::Tags => {
+        TaskFilterColumn::Start => compare_opt(a.start, b.start),
+        TaskFilterColumn::Due => compare_opt(a.due, b.due),
+        TaskFilterColumn::Added => compare_opt(a.added, b.added),
+        TaskFilterColumn::Tags => {
             tag_names(a.tags.as_deref()).cmp(&tag_names(b.tags.as_deref()))
         }
-        AppTaskFilterColumn::Remotecollectionid => {
+        TaskFilterColumn::RemoteCollectionId => {
             collection_href(a.remote_collection_id.as_ref())
                 .cmp(collection_href(b.remote_collection_id.as_ref()))
         }

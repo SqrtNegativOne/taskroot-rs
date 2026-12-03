@@ -46,42 +46,6 @@ pub fn read_ui_state(dir: &Path) -> Map<String, Value> {
     }
 }
 
-/// Validate and apply one setting to the in-memory object.
-///
-/// Unknown keys are accepted but ignored (the JSON object only stores
-/// `AppSettings` fields).
-///
-/// # Errors
-///
-/// Returns an error if a known key cannot be deserialized into its field.
-pub fn apply_setting(
-    settings: &mut AppSettings,
-    key: &str,
-    value: &Value,
-) -> Result<bool, AppError> {
-    let Value::Object(mut map) = serde_json::to_value(&*settings)
-        .map_err(|e| AppError::Store(format!("Failed to encode settings: {e}")))?
-    else {
-        return Err(AppError::Store(
-            "Settings are not a JSON object".to_string(),
-        ));
-    };
-    if !map.contains_key(key) {
-        return Ok(false);
-    }
-    let mut probe = Map::new();
-    probe.insert(key.to_string(), value.clone());
-    serde_json::from_value::<AppSettings>(Value::Object(probe)).map_err(|_| {
-        AppError::InvalidInput(format!(
-            "Setting '{key}' does not accept the provided value"
-        ))
-    })?;
-    map.insert(key.to_string(), value.clone());
-    *settings = serde_json::from_value(Value::Object(map))
-        .map_err(|e| AppError::Store(format!("Failed to decode settings: {e}")))?;
-    Ok(true)
-}
-
 /// # Errors
 ///
 /// Returns an error if the settings cannot be written.

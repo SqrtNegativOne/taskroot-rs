@@ -101,7 +101,7 @@ describe('DayTimeline infinite horizontal scroll', () => {
 });
 
 const nestedFilters: FilterGroup<AppEventFilter> = { operator: 'and', children: [
-    { kind: 'condition', filter: { column: 'remotecollectionid', operator: 'is', value: ['events'] } },
+    { kind: 'condition', filter: { column: 'remoteCollectionId', operator: 'is', value: ['events'] } },
     { kind: 'group', ...filterGroup<AppEventFilter>([
         { column: 'status', operator: 'is', value: ['confirmed'] },
         { column: 'status', operator: 'is', value: ['tentative'] },

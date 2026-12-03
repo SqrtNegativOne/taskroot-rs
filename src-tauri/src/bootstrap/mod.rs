@@ -109,6 +109,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     platform::start_minitracker_topmost_guard(&handle);
     handle.manage(settings_state);
     handle.manage(calendar::StoreState::new(calendar::Store::new()));
+    handle.manage(stopwatch::FocusFeedController::new(handle.clone()));
     if let Some(snapshot) = initial_stopwatch.as_ref() {
         stopwatch::sync_break_expiry(&handle, snapshot, clock_style);
     }
@@ -122,7 +123,14 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     ipc::session::start_load(handle.clone());
     if focus_feed_enabled {
-        stopwatch::start_focus_feed(handle.clone(), focus_feed_port);
+        let feed_handle = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(feed) = feed_handle.try_state::<stopwatch::FocusFeedController>() {
+                if let Err(error) = feed.reconfigure(true, focus_feed_port).await {
+                    eprintln!("Focus feed failed to start: {error}");
+                }
+            }
+        });
     }
     reminders::start_reminder_engine(handle);
 

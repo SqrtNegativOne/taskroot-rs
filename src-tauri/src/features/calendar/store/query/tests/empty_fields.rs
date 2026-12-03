@@ -144,7 +144,7 @@ fn optional_status_and_collection_can_be_filtered_by_presence() {
     let mut present = task("present", "Present");
     present.remote_collection_id = Some(CollectionId::from("tasks"));
     let tasks = [absent, present];
-    for column in ["status", "remotecollectionid"] {
+    for column in ["status", "remoteCollectionId"] {
         assert_eq!(
             task_ids(&tasks, &unary_filters(column, "is empty", None)),
             ["absent"]
@@ -173,7 +173,7 @@ fn event_optional_fields_use_the_same_empty_semantics_as_tasks() {
     present.priority = Some(TaskPriority::Low);
     present.remote_collection_id = Some(CollectionId::from("events"));
     let events = [absent, empty, present];
-    for column in ["tags", "priority", "status", "remotecollectionid"] {
+    for column in ["tags", "priority", "status", "remoteCollectionId"] {
         assert_eq!(
             event_ids(&events, &unary_filters(column, "is empty", None)),
             ["absent", "empty"],

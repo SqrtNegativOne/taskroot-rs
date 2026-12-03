@@ -10,8 +10,8 @@ use tauri_specta::Event;
 use crate::error::AppError;
 use crate::features::stopwatch::history::{StopwatchHistoryEntry, StopwatchHistoryKind};
 use crate::features::stopwatch::{
-    credits, reschedule_break_expiry, sync_break_expiry, with_manager, StopwatchLabelSource,
-    StopwatchManager, StopwatchState, StopwatchTransition,
+    credits, notify_focus_feed, reschedule_break_expiry, sync_break_expiry, with_manager,
+    StopwatchLabelSource, StopwatchManager, StopwatchState, StopwatchTransition,
 };
 use crate::ipc::session::{client_for, settings_state, store_state};
 use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
@@ -19,8 +19,9 @@ use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
 // Keep `StopwatchHistoryKind` referenced so bindings keep exporting it via `ipc/mod.rs`.
 const _: Option<StopwatchHistoryKind> = None;
 
-fn emit(app: &tauri::AppHandle, state: StopwatchState) {
+pub(crate) fn emit(app: &tauri::AppHandle, state: StopwatchState) {
     let _ = StopwatchUpdated(state).emit(app);
+    notify_focus_feed(app);
 }
 
 async fn hydrate(app: &tauri::AppHandle, state: StopwatchState) -> StopwatchState {
@@ -166,8 +167,10 @@ pub async fn toggle_stopwatch(app: tauri::AppHandle) -> Result<StopwatchState, A
 #[tauri::command]
 #[specta::specta]
 pub async fn toggle_break(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
-    let divisor = u32::try_from(settings_state(&app)?.settings().await.flowtime_break_divisor)
-        .unwrap_or(5)
+    let divisor = settings_state(&app)?
+        .settings()
+        .await
+        .flowtime_break_divisor
         .max(1);
     let transition = with_manager(&app, |manager| manager.toggle_break(divisor))?;
     Ok(finish_transition(&app, transition).await)
@@ -179,9 +182,7 @@ pub async fn toggle_break(app: tauri::AppHandle) -> Result<StopwatchState, AppEr
 #[tauri::command]
 #[specta::specta]
 pub async fn toggle_pause(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
-    let minutes = u64::try_from(settings_state(&app)?.settings().await.pause_minutes)
-        .unwrap_or(10)
-        .max(1);
+    let minutes = u64::from(settings_state(&app)?.settings().await.pause_minutes.max(1));
     let transition = with_manager(&app, |manager| manager.toggle_pause(minutes))?;
     Ok(finish_transition(&app, transition).await)
 }

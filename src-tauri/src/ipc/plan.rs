@@ -107,6 +107,7 @@ pub async fn rename_tag(
     let state = store_state(&app)?;
     ops::rename_tag(&state, &client, &from, &to).await?;
     let _ = StoreUpdated.emit(&app);
+    crate::features::stopwatch::notify_focus_feed(&app);
     Ok(())
 }
 

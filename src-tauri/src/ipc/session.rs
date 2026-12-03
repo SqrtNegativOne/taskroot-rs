@@ -61,6 +61,7 @@ pub(crate) async fn load_all(app: &AppHandle) -> Result<(), AppError> {
 
     super::stopwatch::emit_hydrated_snapshot(app).await;
     let _ = StoreUpdated.emit(app);
+    crate::features::stopwatch::notify_focus_feed(app);
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::features::calendar::domain::{
-    AppEventFilterColumn, AppTaskFilterColumn, EventStatus, FilterOperator, SortDirection, Tag,
-    TaskId, TaskPriority,
+    EventFilterColumn, EventStatus, FilterOperator, SortDirection, Tag, TaskFilterColumn, TaskId,
+    TaskPriority,
 };
 use serde_json::json;
 
@@ -38,7 +38,7 @@ pub(super) fn task(id: &str, title: &str) -> AppTask {
 }
 
 pub(super) fn filter(
-    column: AppTaskFilterColumn,
+    column: TaskFilterColumn,
     operator: FilterOperator,
     value: serde_json::Value,
 ) -> AppTaskFilter {

@@ -64,7 +64,7 @@ Paths below are under `src-tauri/src/`.
 | Calendar domain, CalDAV, ICS, store & queries | [calendar feature](../src-tauri/src/features/calendar/README.md), [CalDAV](caldav.md), [iCalendar mapping](icalendar-mapping.md) |
 | Stopwatch, focus persistence & focus feed | [stopwatch feature](../src-tauri/src/features/stopwatch/README.md), [focus feed](focus-feed.md) |
 | Task alarm polling & desktop notifications | [reminders feature](../src-tauri/src/features/reminders/README.md) |
-| Typed settings & derive macro | `settings/`, `../taskroot-macros/`, [settings](settings.md) |
+| Typed settings, validation & schema metadata | `settings/`, [settings](settings.md) |
 | Headless CLI | `bin/taskroot-cli.rs`, `cli/`, [CLI reference](cli.md) |
 | Test fixtures & source-contract scans | `test_support/`, [testing](testing.md) |
 

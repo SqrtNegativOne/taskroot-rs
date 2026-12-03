@@ -3,16 +3,24 @@
 
     import { commands, safeInvoke } from '$lib/safeInvoke.svelte';
     import { useActiveCalendars } from '$lib/sharedQueries.svelte';
+    import { store } from '$lib/store.svelte';
 
     import SettingRow from './SettingRow.svelte';
     import AccountPanel from './AccountPanel.svelte';
-    import type { AppSettings, SettingsSchema, SettingValue } from '$lib/domain';
+    import type {
+        AppSettings,
+        ClockStyle,
+        ColourScheme,
+        SettingPatch,
+        SettingsSchema,
+        SettingValue,
+    } from '$lib/domain';
 
     const ACCOUNT_TAB_ID = 'account';
     type SettingKey = keyof AppSettings;
 
     let schema = $state<SettingsSchema | null>(null);
-    let settings = $state<AppSettings | null>(null);
+    let settings = $derived(store.settings);
     const calendarsQuery = useActiveCalendars();
     let calendars = $derived(calendarsQuery.data ?? []);
     let activeTabId = $state(ACCOUNT_TAB_ID);
@@ -22,18 +30,48 @@
         return Object.hasOwn(current, id);
     }
 
+    function isColourScheme(value: SettingValue): value is ColourScheme {
+        return value === 'slate' || value === 'ember';
+    }
+
+    function isClockStyle(value: SettingValue): value is ClockStyle {
+        return value === 'flowtime' || value === 'counter';
+    }
+
+    function buildSettingPatch(id: string, value: SettingValue): SettingPatch | null {
+        switch (id) {
+            case 'colour_scheme':
+                return isColourScheme(value) ? { key: id, value } : null;
+            case 'default_task_list':
+            case 'default_event_list':
+                return typeof value === 'string' ? { key: id, value } : null;
+            case 'earliest_wake_up_time':
+            case 'default_task_duration':
+            case 'flowtime_break_divisor':
+            case 'pause_minutes':
+            case 'tracker_opacity':
+            case 'focus_feed_port':
+                return typeof value === 'number' && Number.isFinite(value)
+                    ? { key: id, value: Math.round(value) }
+                    : null;
+            case 'clock_style':
+                return isClockStyle(value) ? { key: id, value } : null;
+            case 'mini_tracker_enabled':
+            case 'focus_feed_enabled':
+                return typeof value === 'boolean' ? { key: id, value } : null;
+            default:
+                return null;
+        }
+    }
+
     function settingValue(id: string): SettingValue | undefined {
         if (!settings || !isSettingKey(id, settings)) return undefined;
         return settings[id];
     }
 
     onMount(() => {
-        void initialize();
+        void Promise.all([loadSchema(), store.init()]);
     });
-
-    async function initialize(): Promise<void> {
-        await Promise.all([loadSchema(), loadSettings()]);
-    }
 
     async function loadSchema(): Promise<void> {
         const result = await safeInvoke(commands.getSettingsSchema());
@@ -45,29 +83,20 @@
         );
     }
 
-    async function loadSettings(): Promise<void> {
-        const result = await safeInvoke(commands.getSettings());
-        result.match(
-            (loaded) => (settings = loaded),
-            (error) => console.error('Failed to load settings:', error)
-        );
-    }
-
     async function handleSettingChange(id: string, value: SettingValue): Promise<void> {
         saveError = null;
-        const result = await safeInvoke(commands.updateSetting(id, value));
+        const patch = buildSettingPatch(id, value);
+        if (!patch) {
+            saveError = `Could not save "${id}". The value is invalid.`;
+            return;
+        }
+        const result = await safeInvoke(commands.updateSetting(patch));
         if (result.isErr()) {
             console.error(`Failed to update setting ${id}:`, result.error);
             saveError = `Could not save "${id}". The change was discarded.`;
             return;
         }
-        if (id === 'mini_tracker_enabled' && typeof value === 'boolean') {
-            const visibility = await safeInvoke(commands.setMinitrackerVisible(value));
-            if (visibility.isErr()) {
-                saveError = 'Could not update the mini tracker window.';
-            }
-        }
-        await loadSettings();
+        await store.refresh();
     }
 </script>
 

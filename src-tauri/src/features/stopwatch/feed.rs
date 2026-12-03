@@ -64,13 +64,12 @@ impl FocusFeedController {
 
     /// Wake the publisher to broadcast an updated snapshot if any SSE clients
     /// are connected.
-    #[allow(dead_code)] // Wired into live state/IPC events in Wave 5.
     pub fn notify_changed(&self) {
         self.changed.notify_one();
     }
 
     /// Currently bound loopback address, when the feed is running.
-    #[allow(dead_code)] // Exposed for Wave 5 diagnostics and tests.
+    #[cfg(test)]
     pub async fn local_addr(&self) -> Option<SocketAddr> {
         self.running.lock().await.as_ref().map(|run| run.addr)
     }
@@ -155,26 +154,6 @@ impl FocusFeedController {
         }
         self.start(port).await.map(Some)
     }
-}
-
-/// Start the feed on `port`, unless the configured port is unusable.
-pub fn start(app: tauri::AppHandle, port: i32) {
-    let Ok(port) = u16::try_from(port) else {
-        eprintln!("Focus feed disabled: port {port} is out of range");
-        return;
-    };
-    if port < MIN_PORT {
-        eprintln!("Focus feed disabled: port {port} is below {MIN_PORT}");
-        return;
-    }
-    let controller = FocusFeedController::new(app);
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = controller.reconfigure(true, port).await {
-            eprintln!("Focus feed stopped: {error}");
-            return;
-        }
-        std::future::pending::<()>().await;
-    });
 }
 
 async fn stop_running(mut running: RunningFeed) {

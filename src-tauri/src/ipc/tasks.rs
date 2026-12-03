@@ -3,8 +3,9 @@ use tauri_specta::Event;
 use crate::error::AppError;
 use crate::features::calendar as domain;
 use crate::features::calendar::ops;
+use crate::features::stopwatch::notify_focus_feed;
 use crate::ipc::session::{client_for, settings_state, store_state};
-use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
+use crate::ipc_events::StoreUpdated;
 
 async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
     let Ok(Some(transition)) =
@@ -13,7 +14,7 @@ async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
         return;
     };
     crate::features::stopwatch::reschedule_break_expiry(app).await;
-    let _ = StopwatchUpdated(transition.state).emit(app);
+    super::stopwatch::emit(app, transition.state);
     super::stopwatch::credit_time_spent(app, &transition.entries).await;
 }
 
@@ -29,6 +30,7 @@ pub async fn create_task(app: tauri::AppHandle, task: domain::AppTask) -> Result
     let default_list = settings_state(&app)?.default_task_list().await;
     ops::create_task(&state, &client, task, default_list.as_deref()).await?;
     let _ = StoreUpdated.emit(&app);
+    notify_focus_feed(&app);
     Ok(())
 }
 
@@ -53,6 +55,7 @@ pub async fn update_task(
         super::stopwatch::emit_if_focused_task(&app, &id).await;
     }
     let _ = StoreUpdated.emit(&app);
+    notify_focus_feed(&app);
     Ok(())
 }
 
@@ -67,6 +70,7 @@ pub async fn delete_task(app: tauri::AppHandle, id: String) -> Result<(), AppErr
     ops::delete_task(&state, &client, &id).await?;
     clear_focus(&app, &id).await;
     let _ = StoreUpdated.emit(&app);
+    notify_focus_feed(&app);
     Ok(())
 }
 

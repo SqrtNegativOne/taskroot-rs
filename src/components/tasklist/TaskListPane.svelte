@@ -7,6 +7,8 @@
     import {
         calendarsForComponent,
         computeFilterDefaults,
+        TASK_FILTER_COLUMNS,
+        TASK_SORT_COLUMNS,
         type AppCalendar,
         type AppTask,
         type TaskPatch,
@@ -63,21 +65,18 @@
     const TASK_QUERY_DEBOUNCE_MS = 150;
 
     let tasksQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(query), { debounceMs: TASK_QUERY_DEBOUNCE_MS });
-    let schemaQuery = useAutoQuery(commands.getTaskSchema);
-    
-    let schema = $derived(schemaQuery.data ?? []);
-    
-    let filterColumns = $derived(schema.map(c => ({ id: c.id, label: c.label, filterType: c.filter_type })));
-    let sortColumns = $derived(schema.filter(c => c.sortable).map(c => ({ id: c.id, label: c.label })));
 
-    function getFilterValues(colId: string): {label: string, value: string}[] {
-        if (colId === 'remotecollectionid') {
+    const filterColumns = TASK_FILTER_COLUMNS.map(({ id, label, filterType }) => ({ id, label, filterType }));
+    const sortColumns = TASK_SORT_COLUMNS.map(({ id, label }) => ({ id, label }));
+
+    function getFilterValues(colId: string): { label: string; value: string }[] {
+        if (colId === 'remoteCollectionId') {
             return calendarsForComponent(allCalendars, 'VTODO')
                 .map(c => ({ label: c.summary || c.id, value: c.id }));
         }
-        const col = schema.find(c => c.id === colId);
-        if (col && typeof col.filter_type === 'object' && 'Enum' in col.filter_type && col.filter_type.Enum) {
-            return col.filter_type.Enum.map(v => ({ label: v, value: v }));
+        const col = TASK_FILTER_COLUMNS.find(c => c.id === colId);
+        if (col && typeof col.filterType === 'object' && 'Enum' in col.filterType) {
+            return col.filterType.Enum.map(v => ({ label: v, value: v }));
         }
         return [];
     }

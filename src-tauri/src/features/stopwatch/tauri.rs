@@ -13,6 +13,7 @@ use crate::features::calendar::StoreState;
 use crate::settings::{ClockStyle, SettingsState};
 
 use super::credits;
+use super::feed::FocusFeedController;
 use super::state::{current_epoch_millis, StopwatchManager, StopwatchPhase, StopwatchState};
 
 /// Callback supplied by `bootstrap` to emit a typed `StopwatchUpdated` event
@@ -149,6 +150,15 @@ async fn complete_if_flowtime_break_due(app: &AppHandle, emit: &EmitStopwatch) {
     let store = app.try_state::<StoreState>();
     let hydrated = credits::hydrate_task_title(store.as_deref(), transition.state).await;
     emit(app, hydrated);
+    notify_focus_feed(app);
+}
+
+/// Wake the managed localhost focus feed (if running) so SSE clients receive
+/// an immediate snapshot update.
+pub fn notify_focus_feed(app: &AppHandle) {
+    if let Some(feed) = app.try_state::<FocusFeedController>() {
+        feed.notify_changed();
+    }
 }
 
 pub fn with_manager<T>(

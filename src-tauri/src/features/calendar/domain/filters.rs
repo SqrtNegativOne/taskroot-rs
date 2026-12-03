@@ -53,14 +53,47 @@ pub enum FilterNode<F> {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub enum FilterType {
-    Text,
-    Number,
-    Date,
-    Enum(Vec<String>),
-    Relation(String),
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskFilterColumn {
+    Id,
+    Title,
+    Status,
+    Priority,
+    Tags,
+    Added,
+    RemoteCollectionId,
+    Start,
+    Due,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EventFilterColumn {
+    RemoteCollectionId,
+    Title,
+    Priority,
+    Tags,
+    Status,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct FilterCondition<C> {
+    pub column: Option<C>,
+    pub operator: Option<FilterOperator>,
+    pub value: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct SortSpec<C> {
+    pub column: Option<C>,
+    pub direction: Option<SortDirection>,
+}
+
+pub type AppTaskFilter = FilterCondition<TaskFilterColumn>;
+pub type AppEventFilter = FilterCondition<EventFilterColumn>;
+pub type AppTaskSort = SortSpec<TaskFilterColumn>;
+pub type AppEventSort = SortSpec<EventFilterColumn>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 pub enum SortDirection {

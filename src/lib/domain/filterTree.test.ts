@@ -55,6 +55,15 @@ describe('recursive filter state', () => {
         expect(isTaskFilterGroup(group)).toBe(true);
         expect(isEventFilterGroup(group)).toBe(false);
     });
+
+    it('accepts camelCase remoteCollectionId and rejects obsolete mangled remotecollectionid', () => {
+        const valid = filterGroup([{ column: 'remoteCollectionId', operator: 'is', value: ['cal-1'] }]);
+        const obsolete = filterGroup([{ column: 'remotecollectionid', operator: 'is', value: ['cal-1'] }]);
+        expect(isTaskFilterGroup(valid)).toBe(true);
+        expect(isEventFilterGroup(valid)).toBe(true);
+        expect(isTaskFilterGroup(obsolete)).toBe(false);
+        expect(isEventFilterGroup(obsolete)).toBe(false);
+    });
 });
 
 describe('new-task defaults from nested filters', () => {

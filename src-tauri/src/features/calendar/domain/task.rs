@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use specta::Type;
-use taskroot_macros::Queryable;
 
 use super::{CalendarDateTime, CollectionId, RemoteId, TaskId};
 
@@ -13,18 +12,6 @@ pub enum AppTaskStatus {
     NextUp,
     Done,
     Cancelled,
-}
-
-impl AppTaskStatus {
-    #[must_use]
-    pub fn all_values() -> Vec<String> {
-        vec![
-            "todo".into(),
-            "next-up".into(),
-            "done".into(),
-            "cancelled".into(),
-        ]
-    }
 }
 
 #[derive(Debug, Clone, Serialize_repr, Deserialize_repr, PartialEq, Eq)]
@@ -104,21 +91,16 @@ pub enum TaskAlarmTrigger {
     Absolute { at: DateTime<Utc> },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Queryable)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppTask {
-    #[query(label = "ID")]
     pub id: TaskId,
-    #[query(sortable)]
     pub title: String,
     #[specta(optional)]
-    #[query(filter_type = "enum:AppTaskStatus")]
     pub status: Option<AppTaskStatus>,
     #[specta(optional)]
-    #[query(sortable, filter_type = "number")]
     pub priority: Option<TaskPriority>,
     #[specta(optional)]
-    #[query(filter_type = "relation:task_tags")]
     pub tags: Option<Vec<Tag>>,
     #[specta(optional)]
     pub parent_task: Option<TaskId>,
@@ -130,23 +112,19 @@ pub struct AppTask {
     #[specta(optional)]
     pub time_spent: Option<i32>,
     #[specta(optional)]
-    #[query(sortable, filter_type = "date", label = "Created")]
     pub added: Option<DateTime<Utc>>,
     #[specta(optional)]
     pub remote_id: Option<RemoteId>,
     /// Collection href this task lives in, matching `AppEvent`.
     #[specta(optional)]
-    #[query(label = "Collection")]
     pub remote_collection_id: Option<CollectionId>,
     #[specta(optional)]
     pub notes: Option<String>,
     /// `DTSTART`: the task's start, which tasks.org also uses as "hide until".
     /// Canonical form matches [`Self::due`].
     #[specta(optional)]
-    #[query(filter_type = "date")]
     pub start: Option<CalendarDateTime>,
     #[specta(optional)]
-    #[query(sortable, filter_type = "date")]
     pub due: Option<CalendarDateTime>,
     /// The `COMPLETED` timestamp, ISO 8601 UTC.
     #[specta(optional)]

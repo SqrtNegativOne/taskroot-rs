@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 
 use crate::error::AppError;
-use crate::settings::{persist, AppSettings};
+use crate::settings::{persist, AppSettings, SettingPatch};
 
 struct SettingsStore {
     data_dir: PathBuf,
@@ -68,16 +68,12 @@ pub async fn read_settings(state: &SettingsState) -> Result<AppSettings, AppErro
 
 /// # Errors
 ///
-/// Returns [`AppError::InvalidInput`] for a known key with a wrongly-typed
-/// value, or [`AppError::Store`] when the JSON file cannot be written.
-pub async fn write_setting(
-    state: &SettingsState,
-    key: &str,
-    value: &Value,
-) -> Result<(), AppError> {
+/// Returns [`AppError::InvalidInput`] when the patch violates bounds/options,
+/// or [`AppError::Store`] when the JSON file cannot be written.
+pub async fn write_setting(state: &SettingsState, patch: SettingPatch) -> Result<(), AppError> {
     let mut guard = state.0.write().await;
     let mut next = guard.settings.clone();
-    if !persist::apply_setting(&mut next, key, value)? {
+    if !next.apply_patch(patch)? {
         return Ok(());
     }
     persist::write_settings(&guard.data_dir, &next)?;

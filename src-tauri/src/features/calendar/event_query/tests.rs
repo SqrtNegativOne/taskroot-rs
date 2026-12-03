@@ -1,6 +1,6 @@
 use super::*;
 use crate::features::calendar::domain::{
-    AppEvent, AppEventFilterColumn, AppTask, AppTaskStatus, EventStatus, FilterNode,
+    AppEvent, EventFilterColumn, AppTask, AppTaskStatus, EventStatus, FilterNode,
     FilterOperator, LogicalOperator, SortDirection, TaskId,
 };
 use crate::features::calendar::ics::read_event_resource;
@@ -32,7 +32,7 @@ fn store_with_events(events: Vec<AppEvent>) -> Store {
 
 fn title(value: &str) -> FilterGroup<AppEventFilter> {
     FilterGroup::from(vec![AppEventFilter {
-        column: Some(AppEventFilterColumn::Title),
+        column: Some(EventFilterColumn::Title),
         operator: Some(FilterOperator::Is),
         value: Some(json!([value])),
     }])
@@ -83,7 +83,7 @@ fn nested_filters_and_search_do_not_discard_cancellation_tombstones() {
             },
             FilterNode::Condition {
                 filter: AppEventFilter {
-                    column: Some(AppEventFilterColumn::Status),
+                    column: Some(EventFilterColumn::Status),
                     operator: Some(FilterOperator::Is),
                     value: Some(json!(["confirmed"])),
                 },
@@ -132,7 +132,7 @@ fn filtered_projection_preserves_row_sorting_and_range_less_behavior() {
     let expected_override_id = events[1].id.clone();
     let store = store_with_events(events);
     let sort = [AppEventSort {
-        column: Some(AppEventFilterColumn::Title),
+        column: Some(EventFilterColumn::Title),
         direction: Some(SortDirection::Desc),
     }];
     let range = Some(("2026-10-19T00:00:00Z", "2026-11-02T23:59:59Z"));

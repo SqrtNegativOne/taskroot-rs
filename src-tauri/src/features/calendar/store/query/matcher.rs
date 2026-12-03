@@ -16,7 +16,7 @@ pub(super) fn task_matches_filters(
 ) -> bool {
     match_group(filters.operator, &filters.children, &|filter| {
         match_condition(
-            filter.column.as_ref(),
+            filter.column,
             filter.value.as_ref(),
             filter.operator.as_ref(),
             |column| task_column_is_empty(task, column),
@@ -32,7 +32,7 @@ pub(super) fn event_matches_filters(
 ) -> bool {
     match_group(filters.operator, &filters.children, &|filter| {
         match_condition(
-            filter.column.as_ref(),
+            filter.column,
             filter.value.as_ref(),
             filter.operator.as_ref(),
             |column| event_column_is_empty(event, column),
@@ -59,12 +59,12 @@ fn match_group<F>(
     })
 }
 
-fn match_condition<C>(
-    column: Option<&C>,
+fn match_condition<C: Copy>(
+    column: Option<C>,
     value: Option<&Value>,
     operator: Option<&FilterOperator>,
-    is_empty: impl Fn(&C) -> bool,
-    match_value: impl Fn(&C, &Value, &FilterOperator) -> bool,
+    is_empty: impl Fn(C) -> bool,
+    match_value: impl Fn(C, &Value, &FilterOperator) -> bool,
 ) -> Option<bool> {
     let column = column?;
     let operator = operator.unwrap_or(&FilterOperator::Is);

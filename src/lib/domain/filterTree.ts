@@ -1,26 +1,29 @@
 import type {
-    AppEventFilter,
-    AppEventFilterColumn,
-    AppTaskFilter,
-    AppTaskFilterColumn,
+    EventFilterColumn,
+    FilterCondition as RawFilterCondition,
     FilterGroup,
     FilterNode,
     FilterOperator,
-    FilterType,
     LogicalOperator,
-    Value as JsonValue,
+    SortSpec,
+    TaskFilterColumn,
 } from '../bindings/index.generated';
+import {
+    EVENT_FILTER_COLUMNS,
+    TASK_FILTER_COLUMNS,
+    type FilterColumnType,
+} from './filterColumns';
 
-export interface FilterCondition<C extends string = string> {
-    column: C | null;
-    operator: FilterOperator | null;
-    value: JsonValue | null;
-}
+export type FilterCondition<C extends string = string> = RawFilterCondition<C>;
+export type AppTaskFilter = FilterCondition<TaskFilterColumn>;
+export type AppEventFilter = FilterCondition<EventFilterColumn>;
+export type AppTaskSort = SortSpec<TaskFilterColumn>;
+export type AppEventSort = SortSpec<EventFilterColumn>;
 
 export interface FilterColumn<C extends string = string> {
     id: C;
     label: string;
-    filterType?: FilterType;
+    filterType?: FilterColumnType;
 }
 
 export interface FilterOption {
@@ -90,8 +93,8 @@ function isFilterGroup<F>(value: unknown, isLeaf: (value: unknown) => value is F
         && value.children.every((child: unknown) => isFilterNode(child, isLeaf));
 }
 
-const TASK_COLUMNS = ['id', 'title', 'status', 'priority', 'tags', 'start', 'due', 'added', 'remotecollectionid'] as const satisfies readonly AppTaskFilterColumn[];
-const EVENT_COLUMNS = ['title', 'status', 'priority', 'tags', 'remotecollectionid'] as const satisfies readonly AppEventFilterColumn[];
+const TASK_COLUMNS: readonly TaskFilterColumn[] = TASK_FILTER_COLUMNS.map(column => column.id);
+const EVENT_COLUMNS: readonly EventFilterColumn[] = EVENT_FILTER_COLUMNS.map(column => column.id);
 
 export function isTaskFilterGroup(value: unknown): value is FilterGroup<AppTaskFilter> {
     return isFilterGroup(value, (leaf): leaf is AppTaskFilter => isCondition(leaf, TASK_COLUMNS));

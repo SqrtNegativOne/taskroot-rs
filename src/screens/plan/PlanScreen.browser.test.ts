@@ -41,7 +41,6 @@ describe('PlanScreen task list', () => {
         store.error = null;
         tauri.stubCommandValue('query_tasks', [task]);
         tauri.stubCommandValue('get_past_due_task_ids', []);
-        tauri.stubCommandValue('get_task_schema', []);
         tauri.stubCommandValue('get_active_calendars', []);
         tauri.stubCommandValue('query_event_instances', []);
         tauri.stubCommandValue('get_ui_state', undefined);
@@ -174,7 +173,6 @@ describe('PlanScreen date-grid task drag and drop', () => {
 
         tauri.stubCommandValue('get_active_calendars', calendars);
         tauri.stubCommandValue('get_past_due_task_ids', []);
-        tauri.stubCommandValue('get_task_schema', []);
         tauri.stubCommandValue('query_event_instances', []);
         tauri.stubCommandValue('query_events', []);
         tauri.stubCommandValue('list_tags', []);

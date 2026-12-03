@@ -140,4 +140,5 @@ fn emit_account_changed(app: &AppHandle, account_changed: bool) {
         let _ = AccountChanged.emit(app);
     }
     let _ = StoreUpdated.emit(app);
+    crate::features::stopwatch::notify_focus_feed(app);
 }

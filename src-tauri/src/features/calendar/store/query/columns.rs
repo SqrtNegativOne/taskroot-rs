@@ -1,33 +1,33 @@
 use crate::features::calendar::domain::{
-    AppEvent, AppEventFilterColumn, AppTask, AppTaskFilterColumn, CalendarDateTime, EventStatus,
-    FilterOperator, TaskPriority,
+    AppEvent, AppTask, CalendarDateTime, EventFilterColumn, EventStatus, FilterOperator,
+    TaskFilterColumn, TaskPriority,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use std::str::FromStr;
 
-pub(super) fn task_column_is_empty(task: &AppTask, column: &AppTaskFilterColumn) -> bool {
+pub(super) fn task_column_is_empty(task: &AppTask, column: TaskFilterColumn) -> bool {
     match column {
-        AppTaskFilterColumn::Id => task.id.as_str().is_empty(),
-        AppTaskFilterColumn::Title => task.title.is_empty(),
-        AppTaskFilterColumn::Status => task.status.is_none(),
-        AppTaskFilterColumn::Priority => priority_number(task.priority.as_ref()) == 0,
-        AppTaskFilterColumn::Tags => task.tags.as_ref().is_none_or(Vec::is_empty),
-        AppTaskFilterColumn::Start => task.start.is_none(),
-        AppTaskFilterColumn::Due => task.due.is_none(),
-        AppTaskFilterColumn::Added => task.added.is_none(),
-        AppTaskFilterColumn::Remotecollectionid => {
+        TaskFilterColumn::Id => task.id.as_str().is_empty(),
+        TaskFilterColumn::Title => task.title.is_empty(),
+        TaskFilterColumn::Status => task.status.is_none(),
+        TaskFilterColumn::Priority => priority_number(task.priority.as_ref()) == 0,
+        TaskFilterColumn::Tags => task.tags.as_ref().is_none_or(Vec::is_empty),
+        TaskFilterColumn::Start => task.start.is_none(),
+        TaskFilterColumn::Due => task.due.is_none(),
+        TaskFilterColumn::Added => task.added.is_none(),
+        TaskFilterColumn::RemoteCollectionId => {
             text_is_empty(task.remote_collection_id.as_ref().map(|id| id.as_str()))
         }
     }
 }
 
-pub(super) fn event_column_is_empty(event: &AppEvent, column: &AppEventFilterColumn) -> bool {
+pub(super) fn event_column_is_empty(event: &AppEvent, column: EventFilterColumn) -> bool {
     match column {
-        AppEventFilterColumn::Title => event.title.is_empty(),
-        AppEventFilterColumn::Status => event.status.is_none(),
-        AppEventFilterColumn::Priority => priority_number(event.priority.as_ref()) == 0,
-        AppEventFilterColumn::Tags => event.tags.as_ref().is_none_or(Vec::is_empty),
-        AppEventFilterColumn::Remotecollectionid => {
+        EventFilterColumn::Title => event.title.is_empty(),
+        EventFilterColumn::Status => event.status.is_none(),
+        EventFilterColumn::Priority => priority_number(event.priority.as_ref()) == 0,
+        EventFilterColumn::Tags => event.tags.as_ref().is_none_or(Vec::is_empty),
+        EventFilterColumn::RemoteCollectionId => {
             text_is_empty(event.remote_collection_id.as_ref().map(|id| id.as_str()))
         }
     }
@@ -39,35 +39,33 @@ fn text_is_empty(value: Option<&str>) -> bool {
 
 pub(super) fn task_column_matches(
     task: &AppTask,
-    column: &AppTaskFilterColumn,
+    column: TaskFilterColumn,
     value: &serde_json::Value,
     operator: &FilterOperator,
     today: NaiveDate,
 ) -> bool {
     match column {
-        AppTaskFilterColumn::Id => text_matches(task.id.as_str(), value, operator),
-        AppTaskFilterColumn::Title => text_matches(&task.title, value, operator),
-        AppTaskFilterColumn::Status => task
+        TaskFilterColumn::Id => text_matches(task.id.as_str(), value, operator),
+        TaskFilterColumn::Title => text_matches(&task.title, value, operator),
+        TaskFilterColumn::Status => task
             .status
             .as_ref()
             .is_some_and(|status| status_name(status) == value_as_string(value)),
-        AppTaskFilterColumn::Priority => {
+        TaskFilterColumn::Priority => {
             let value = value
                 .as_i64()
                 .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()));
             value.is_some_and(|number| number == priority_number(task.priority.as_ref()))
         }
-        AppTaskFilterColumn::Tags => task.tags.as_ref().is_some_and(|tags| {
+        TaskFilterColumn::Tags => task.tags.as_ref().is_some_and(|tags| {
             let needle = value_as_string(value).to_lowercase();
             tags.iter()
                 .any(|tag| tag.name.to_lowercase().contains(&needle))
         }),
-        AppTaskFilterColumn::Start => {
-            calendar_date_matches(task.start, value, operator, today)
-        }
-        AppTaskFilterColumn::Due => calendar_date_matches(task.due, value, operator, today),
-        AppTaskFilterColumn::Added => timestamp_matches(task.added, value, operator, today),
-        AppTaskFilterColumn::Remotecollectionid => task
+        TaskFilterColumn::Start => calendar_date_matches(task.start, value, operator, today),
+        TaskFilterColumn::Due => calendar_date_matches(task.due, value, operator, today),
+        TaskFilterColumn::Added => timestamp_matches(task.added, value, operator, today),
+        TaskFilterColumn::RemoteCollectionId => task
             .remote_collection_id
             .as_ref()
             .is_some_and(|id| id.as_str() == value_as_string(value)),
@@ -149,28 +147,28 @@ pub(super) fn resolve_filter_date(raw: &str, today: NaiveDate) -> Option<NaiveDa
 
 pub(super) fn event_column_matches(
     event: &AppEvent,
-    column: &AppEventFilterColumn,
+    column: EventFilterColumn,
     value: &serde_json::Value,
     operator: &FilterOperator,
 ) -> bool {
     match column {
-        AppEventFilterColumn::Title => text_matches(&event.title, value, operator),
-        AppEventFilterColumn::Status => event
+        EventFilterColumn::Title => text_matches(&event.title, value, operator),
+        EventFilterColumn::Status => event
             .status
             .as_ref()
             .is_some_and(|status| event_status_name(status) == value_as_string(value)),
-        AppEventFilterColumn::Priority => {
+        EventFilterColumn::Priority => {
             let value = value
                 .as_i64()
                 .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()));
             value.is_some_and(|number| number == priority_number(event.priority.as_ref()))
         }
-        AppEventFilterColumn::Tags => event.tags.as_ref().is_some_and(|tags| {
+        EventFilterColumn::Tags => event.tags.as_ref().is_some_and(|tags| {
             let needle = value_as_string(value).to_lowercase();
             tags.iter()
                 .any(|tag| tag.name.to_lowercase().contains(&needle))
         }),
-        AppEventFilterColumn::Remotecollectionid => event
+        EventFilterColumn::RemoteCollectionId => event
             .remote_collection_id
             .as_ref()
             .is_some_and(|id| id.as_str() == value_as_string(value)),

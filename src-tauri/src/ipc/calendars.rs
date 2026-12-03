@@ -21,6 +21,7 @@ pub async fn create_calendar(
         .create_calendar(&state, &display_name, component)
         .await?;
     let _ = StoreUpdated.emit(&app);
+    crate::features::stopwatch::notify_focus_feed(&app);
     Ok(())
 }
 
@@ -38,6 +39,7 @@ pub async fn rename_calendar(
         .rename_calendar(&state, &href, &display_name)
         .await?;
     let _ = StoreUpdated.emit(&app);
+    crate::features::stopwatch::notify_focus_feed(&app);
     Ok(())
 }
 
@@ -55,6 +57,7 @@ pub async fn set_calendar_color(
         .set_calendar_color(&state, &href, color)
         .await?;
     let _ = StoreUpdated.emit(&app);
+    crate::features::stopwatch::notify_focus_feed(&app);
     Ok(())
 }
 
@@ -68,5 +71,6 @@ pub async fn delete_calendar(app: AppHandle, href: String) -> Result<(), AppErro
         .delete_calendar(&state, &href)
         .await?;
     let _ = StoreUpdated.emit(&app);
+    crate::features::stopwatch::notify_focus_feed(&app);
     Ok(())
 }

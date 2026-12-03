@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use taskroot_macros::Queryable;
 
 use crate::features::calendar::caldav::model::CalendarComponent;
 
@@ -15,13 +14,6 @@ pub enum EventStatus {
     Confirmed,
     Tentative,
     Cancelled,
-}
-
-impl EventStatus {
-    #[must_use]
-    pub fn all_values() -> Vec<String> {
-        vec!["confirmed".into(), "tentative".into(), "cancelled".into()]
-    }
 }
 
 /// Which occurrences of a recurring event a write applies to.
@@ -49,26 +41,22 @@ pub struct AppCalendar {
     pub component: CalendarComponent,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Queryable)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppEvent {
     pub id: EventId,
     #[specta(optional)]
     pub remote_id: Option<RemoteId>,
     #[specta(optional)]
-    #[query(label = "Calendar")]
     pub remote_collection_id: Option<CollectionId>,
     #[specta(optional)]
     pub task_id: Option<TaskId>,
-    #[query(sortable)]
     pub title: String,
     #[specta(optional)]
     pub description: Option<String>,
     #[specta(optional)]
-    #[query(sortable, filter_type = "number")]
     pub priority: Option<TaskPriority>,
     #[specta(optional)]
-    #[query(filter_type = "relation:task_tags")]
     pub tags: Option<Vec<Tag>>,
     pub start_time: CalendarDateTime,
     pub end_time: CalendarDateTime,
@@ -81,7 +69,6 @@ pub struct AppEvent {
     #[specta(optional)]
     pub original_start_time: Option<CalendarDateTime>,
     #[specta(optional)]
-    #[query(filter_type = "enum:EventStatus")]
     pub status: Option<EventStatus>,
     #[specta(optional)]
     pub updated_at: Option<DateTime<Utc>>,

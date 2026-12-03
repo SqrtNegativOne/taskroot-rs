@@ -180,7 +180,7 @@ fn sorting_is_applied_after_matching_recursive_filters() {
         &tasks,
         &filters,
         &[AppTaskSort {
-            column: Some(AppTaskFilterColumn::Title),
+            column: Some(TaskFilterColumn::Title),
             direction: Some(SortDirection::Desc),
         }],
         "",

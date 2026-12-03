@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { mockTauriInvoke } from '../../test/tauriMock';
-import type { AppCalendar, AppTaskColumnDef, AppTaskFilter, FilterGroup } from '../../lib/domain';
+import type { AppCalendar, AppTaskFilter, FilterGroup } from '../../lib/domain';
 import { filterGroup } from '../../lib/domain';
 import { defaultTaskListFilters, taskListState } from '../../lib/taskList.svelte';
 import TaskListPane from './TaskListPane.svelte';
@@ -18,17 +18,12 @@ const calendars: AppCalendar[] = [
     { id: 'cal-tasks', summary: 'Task List', writable: true, component: 'VTODO' },
 ];
 
-const schema: AppTaskColumnDef[] = [
-    { id: 'remotecollectionid', label: 'Collection', filter_type: 'Text', sortable: false },
-];
-
 describe('TaskListPane calendar filter', () => {
     beforeEach(() => {
         tauri.reset();
         taskListState.filters = defaultTaskListFilters();
         taskListState.sort = [];
         tauri.stubCommandValue('get_active_calendars', calendars);
-        tauri.stubCommandValue('get_task_schema', schema);
         tauri.stubCommandValue('query_tasks', []);
         tauri.stubCommandValue('get_past_due_task_ids', []);
         tauri.stubCommandValue('get_ui_state', undefined);
@@ -39,6 +34,8 @@ describe('TaskListPane calendar filter', () => {
 
         await fireEvent.click(await screen.findByTitle('View'));
         await fireEvent.click(screen.getByRole('button', { name: /add filter/i }));
+        const selects = screen.getAllByRole('combobox', { name: 'Filter property' });
+        await fireEvent.change(selects[selects.length - 1]!, { target: { value: 'remoteCollectionId' } });
         await fireEvent.click(await screen.findByRole('button', { name: /select\.\.\./i }));
 
         expect(screen.getByRole('checkbox', { name: 'Task List' })).toBeTruthy();

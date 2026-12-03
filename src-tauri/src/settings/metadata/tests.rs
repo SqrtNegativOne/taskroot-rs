@@ -146,3 +146,21 @@ fn setting_kind_matches_the_default_value_type() {
         }
     }
 }
+
+#[test]
+fn every_metadata_entry_round_trips_through_setting_patch() {
+    for meta in AppSettings::setting_metadata() {
+        let default = meta.default_value.expect("default value");
+        let patch: crate::settings::SettingPatch = serde_json::from_value(serde_json::json!({
+            "key": meta.id,
+            "value": default,
+        }))
+        .unwrap_or_else(|e| panic!("metadata id '{}' missing from SettingPatch: {e}", meta.id));
+        let mut settings = AppSettings::default();
+        assert!(
+            !settings.apply_patch(patch).unwrap(),
+            "applying default value for '{}' must succeed as unchanged",
+            meta.id
+        );
+    }
+}

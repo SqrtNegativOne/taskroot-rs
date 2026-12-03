@@ -1,8 +1,8 @@
-//! Settings and UI-state persistence and command-body tests.
+//! Settings and UI-state persistence, validation, and command-body tests.
 
 use serde_json::{json, Value};
 
-use super::{persist, storage, AppSettings, ClockStyle, SettingsState};
+use super::{persist, storage, AppSettings, ClockStyle, ColourScheme, SettingPatch, SettingsState};
 
 #[test]
 fn settings_round_trip_and_partial_or_malformed_files_fall_back_to_defaults() {
@@ -21,33 +21,77 @@ fn settings_round_trip_and_partial_or_malformed_files_fall_back_to_defaults() {
     let partial = persist::read_settings(dir);
     assert_eq!(partial.pause_minutes, 20, "the stored field must be kept");
     assert_eq!(
-        serde_json::to_value(partial).unwrap(),
-        serde_json::to_value(AppSettings {
+        partial,
+        AppSettings {
             pause_minutes: 20,
             ..AppSettings::default()
-        })
-        .unwrap(),
+        },
         "fields the file omits must be completed from the defaults"
     );
 
     std::fs::write(persist::settings_path(dir), "not json").unwrap();
     let fallback = persist::read_settings(dir);
-    assert_eq!(
-        serde_json::to_value(fallback).unwrap(),
-        serde_json::to_value(AppSettings::default()).unwrap()
-    );
+    assert_eq!(fallback, AppSettings::default());
     assert!(dir.join("settings.json.bad").exists());
 }
 
 #[test]
-fn apply_setting_rejects_a_wrong_type_and_ignores_unknown_keys() {
+fn apply_patch_enforces_numeric_and_option_bounds() {
     let mut settings = AppSettings::default();
 
-    let error = persist::apply_setting(&mut settings, "pause_minutes", &json!("15"))
-        .expect_err("a string must be rejected for an i32 setting");
-    assert_eq!(error.code(), "invalid-input");
+    for invalid in [
+        SettingPatch::FlowtimeBreakDivisor(0),
+        SettingPatch::PauseMinutes(0),
+        SettingPatch::TrackerOpacity(101),
+        SettingPatch::FocusFeedPort(80),
+        SettingPatch::FocusFeedPort(1023),
+        SettingPatch::EarliestWakeUpTime(1440),
+        SettingPatch::DefaultTaskDuration(20),
+    ] {
+        let error = settings
+            .apply_patch(invalid.clone())
+            .expect_err(&format!("{invalid:?} must be rejected"));
+        assert_eq!(error.code(), "invalid-input");
+        assert_eq!(settings, AppSettings::default());
+    }
 
-    assert!(!persist::apply_setting(&mut settings, "not_a_setting", &json!(1)).unwrap());
+    assert!(settings
+        .apply_patch(SettingPatch::FlowtimeBreakDivisor(1))
+        .unwrap());
+    assert!(settings.apply_patch(SettingPatch::TrackerOpacity(100)).unwrap());
+    assert!(settings.apply_patch(SettingPatch::FocusFeedPort(1024)).unwrap());
+    assert!(settings
+        .apply_patch(SettingPatch::EarliestWakeUpTime(1439))
+        .unwrap());
+    assert!(settings
+        .apply_patch(SettingPatch::DefaultTaskDuration(30))
+        .unwrap());
+    assert!(
+        !settings
+            .apply_patch(SettingPatch::DefaultTaskDuration(30))
+            .unwrap(),
+        "re-applying an identical value reports unchanged"
+    );
+}
+
+#[test]
+fn setting_patch_deserialization_rejects_unknown_keys_wrong_types_and_bad_enums() {
+    for raw in [
+        json!({"key": "not_a_setting", "value": 1}),
+        json!({"key": "pause_minutes", "value": "15"}),
+        json!({"key": "pause_minutes", "value": -1}),
+        json!({"key": "tracker_opacity", "value": -5}),
+        json!({"key": "focus_feed_port", "value": 70000}),
+        json!({"key": "earliest_wake_up_time", "value": "06:30"}),
+        json!({"key": "colour_scheme", "value": "not-a-theme"}),
+        json!({"key": "clock_style", "value": "pomodoro"}),
+        json!({"key": "clock_style", "value": null}),
+    ] {
+        assert!(
+            serde_json::from_value::<SettingPatch>(raw.clone()).is_err(),
+            "expected SettingPatch to reject {raw}"
+        );
+    }
 }
 
 #[test]
@@ -74,10 +118,7 @@ async fn get_settings_returns_the_defaults_when_nothing_is_stored() {
     let dir = tempfile::tempdir().unwrap();
     let state = SettingsState::load(dir.path().to_path_buf());
 
-    assert_eq!(
-        serde_json::to_value(storage::read_settings(&state).await.unwrap()).unwrap(),
-        serde_json::to_value(AppSettings::default()).unwrap()
-    );
+    assert_eq!(storage::read_settings(&state).await.unwrap(), AppSettings::default());
 }
 
 #[tokio::test]
@@ -85,7 +126,7 @@ async fn update_setting_round_trips_through_the_json_file() {
     let dir = tempfile::tempdir().unwrap();
     let state = SettingsState::load(dir.path().to_path_buf());
 
-    storage::write_setting(&state, "clock_style", &json!("counter"))
+    storage::write_setting(&state, SettingPatch::ClockStyle(ClockStyle::Counter))
         .await
         .unwrap();
 
@@ -101,11 +142,11 @@ async fn update_setting_round_trips_through_the_json_file() {
 }
 
 #[tokio::test]
-async fn update_setting_rejects_a_wrongly_typed_known_setting_without_writing() {
+async fn update_setting_rejects_out_of_range_values_without_writing() {
     let dir = tempfile::tempdir().unwrap();
     let state = SettingsState::load(dir.path().to_path_buf());
 
-    let error = storage::write_setting(&state, "pause_minutes", &json!("15"))
+    let error = storage::write_setting(&state, SettingPatch::TrackerOpacity(101))
         .await
         .unwrap_err();
 
@@ -114,51 +155,29 @@ async fn update_setting_rejects_a_wrongly_typed_known_setting_without_writing() 
 }
 
 #[tokio::test]
-async fn colour_scheme_defaults_to_slate() {
+async fn colour_scheme_defaults_to_slate_and_choices_survive_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let state = SettingsState::load(dir.path().to_path_buf());
-    let settings = serde_json::to_value(storage::read_settings(&state).await.unwrap()).unwrap();
+    assert_eq!(
+        storage::read_settings(&state).await.unwrap().colour_scheme,
+        ColourScheme::Slate
+    );
 
-    assert_eq!(settings["colour_scheme"], "slate");
-}
-
-#[tokio::test]
-async fn colour_scheme_choices_survive_reopening_the_store() {
-    let dir = tempfile::tempdir().unwrap();
-    let state = SettingsState::load(dir.path().to_path_buf());
     let meta = AppSettings::setting_metadata()
         .into_iter()
         .find(|meta| meta.id == "colour_scheme")
         .expect("colour scheme setting must be available in Settings");
 
     for option in meta.options.expect("theme choices") {
-        storage::write_setting(&state, "colour_scheme", &option.value)
-            .await
-            .unwrap();
+        let patch: SettingPatch = serde_json::from_value(json!({
+            "key": "colour_scheme",
+            "value": option.value,
+        }))
+        .unwrap();
+        storage::write_setting(&state, patch).await.unwrap();
         let reopened = SettingsState::load(dir.path().to_path_buf());
         let settings = serde_json::to_value(storage::read_settings(&reopened).await.unwrap()).unwrap();
         assert_eq!(settings["colour_scheme"], option.value);
-    }
-}
-
-#[tokio::test]
-async fn invalid_colour_scheme_does_not_change_saved_settings() {
-    let dir = tempfile::tempdir().unwrap();
-    let state = SettingsState::load(dir.path().to_path_buf());
-    storage::write_setting(&state, "colour_scheme", &json!("ember"))
-        .await
-        .unwrap();
-    let path = dir.path().join("settings.json");
-    let saved = std::fs::read_to_string(&path).unwrap();
-
-    for invalid in [json!("not-a-theme"), json!(42), Value::Null] {
-        let error = storage::write_setting(&state, "colour_scheme", &invalid)
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), "invalid-input");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
-        let settings = serde_json::to_value(storage::read_settings(&state).await.unwrap()).unwrap();
-        assert_eq!(settings["colour_scheme"], "ember");
     }
 }
 
@@ -210,7 +229,7 @@ async fn earliest_wake_up_time_defaults_to_zero_and_round_trips_through_settings
         0
     );
 
-    storage::write_setting(&state, "earliest_wake_up_time", &json!(360))
+    storage::write_setting(&state, SettingPatch::EarliestWakeUpTime(360))
         .await
         .unwrap();
 
@@ -235,22 +254,22 @@ async fn failed_writes_leave_in_memory_settings_and_ui_state_unchanged() {
     let dir = tempfile::tempdir().unwrap();
     let state = SettingsState::load(dir.path().to_path_buf());
 
-    storage::write_setting(&state, "clock_style", &json!("counter"))
+    storage::write_setting(&state, SettingPatch::ClockStyle(ClockStyle::Counter))
         .await
         .unwrap();
     storage::write_ui_state(&state, "view", &json!("week"))
         .await
         .unwrap();
 
-    // Replace both JSON files with directories so atomic replacement fails.
     std::fs::remove_file(dir.path().join("settings.json")).unwrap();
     std::fs::create_dir(dir.path().join("settings.json")).unwrap();
     std::fs::remove_file(dir.path().join("ui-state.json")).unwrap();
     std::fs::create_dir(dir.path().join("ui-state.json")).unwrap();
 
-    let settings_err = storage::write_setting(&state, "clock_style", &json!("flowtime"))
-        .await
-        .unwrap_err();
+    let settings_err =
+        storage::write_setting(&state, SettingPatch::ClockStyle(ClockStyle::Flowtime))
+            .await
+            .unwrap_err();
     assert_eq!(settings_err.code(), "store");
     assert_eq!(
         storage::read_settings(&state).await.unwrap().clock_style,
@@ -267,29 +286,6 @@ async fn failed_writes_leave_in_memory_settings_and_ui_state_unchanged() {
         json!("week"),
         "in-memory ui-state must not diverge when persistence fails"
     );
-}
-
-#[tokio::test]
-async fn invalid_clock_style_does_not_change_saved_settings() {
-    let dir = tempfile::tempdir().unwrap();
-    let state = SettingsState::load(dir.path().to_path_buf());
-    storage::write_setting(&state, "clock_style", &json!("counter"))
-        .await
-        .unwrap();
-    let path = dir.path().join("settings.json");
-    let saved = std::fs::read_to_string(&path).unwrap();
-
-    for invalid in [json!("pomodoro"), json!(42), Value::Null] {
-        let error = storage::write_setting(&state, "clock_style", &invalid)
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), "invalid-input");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
-        assert_eq!(
-            storage::read_settings(&state).await.unwrap().clock_style,
-            ClockStyle::Counter
-        );
-    }
 }
 
 #[test]

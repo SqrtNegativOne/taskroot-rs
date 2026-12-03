@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { AppCalendar, AppEventFilter, AppEventFilterColumn, FilterColumn, FilterGroup } from '../lib/domain';
-    import { calendarsForComponent, emptyFilterGroup } from '../lib/domain';
+    import type { AppCalendar, AppEventFilter, FilterGroup } from '../lib/domain';
+    import { calendarsForComponent, emptyFilterGroup, EVENT_FILTER_COLUMNS } from '../lib/domain';
     import type { EventVisibility } from '../lib/eventVisibility';
     import FilterButton from './FilterButton.svelte';
 
@@ -22,18 +22,12 @@
         .map(calendar => ({ label: calendar.summary || calendar.id, value: calendar.id })));
     const visibilityCount = $derived(Number(visibility?.hideFrequentRecurring ?? false) + Number(visibility?.hideTimed ?? false) + Number(visibility?.hideDoneTasks ?? false));
 
-    const filterColumns: FilterColumn<AppEventFilterColumn>[] = [
-        { id: 'remotecollectionid', label: 'Calendar' },
-        { id: 'title', label: 'Title' },
-        { id: 'status', label: 'Status' },
-        { id: 'priority', label: 'Priority' },
-        { id: 'tags', label: 'Tags' },
-    ];
+    const filterColumns = EVENT_FILTER_COLUMNS.map(({ id, label, filterType }) => ({ id, label, filterType }));
     const statusOptions = ['confirmed', 'tentative', 'cancelled']
         .map(value => ({ label: value, value }));
 
     function valuesForColumn(column: string): { label: string; value: string }[] {
-        if (column === 'remotecollectionid') return calendarOptions;
+        if (column === 'remoteCollectionId') return calendarOptions;
         if (column === 'status') return statusOptions;
         return [];
     }

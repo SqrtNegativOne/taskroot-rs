@@ -100,7 +100,7 @@ describe('DateGrid visibility filters', () => {
 
     it('persists choices and restores them on remount without overwriting calendar filters', async () => {
         const stored = new Map<string, unknown>([
-            [persistedKeys.dateGridFilters, filterGroup([{ column: 'remotecollectionid', operator: 'is', value: ['events'] }])],
+            [persistedKeys.dateGridFilters, filterGroup([{ column: 'remoteCollectionId', operator: 'is', value: ['events'] }])],
         ]);
         tauri.stubCommand('get_ui_state', args => stored.get(String(args?.key)));
         tauri.stubCommand('set_ui_state', args => { stored.set(String(args?.key), args?.value); });

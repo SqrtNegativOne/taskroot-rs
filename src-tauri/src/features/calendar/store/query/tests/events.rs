@@ -14,7 +14,7 @@ fn event_priority_and_tag_filters_match() {
     let priority = query_events(
         &events,
         &FilterGroup::from(vec![AppEventFilter {
-            column: Some(AppEventFilterColumn::Priority),
+            column: Some(EventFilterColumn::Priority),
             operator: Some(FilterOperator::Is),
             value: Some(json!(4)),
         }]),
@@ -27,7 +27,7 @@ fn event_priority_and_tag_filters_match() {
     let tags = query_events(
         &events,
         &FilterGroup::from(vec![AppEventFilter {
-            column: Some(AppEventFilterColumn::Tags),
+            column: Some(EventFilterColumn::Tags),
             operator: Some(FilterOperator::Is),
             value: Some(json!(["work"])),
         }]),
@@ -50,7 +50,7 @@ fn event_priority_sort_is_numeric() {
         &events,
         &FilterGroup::default(),
         &[AppEventSort {
-            column: Some(AppEventFilterColumn::Priority),
+            column: Some(EventFilterColumn::Priority),
             direction: Some(SortDirection::Desc),
         }],
         "",

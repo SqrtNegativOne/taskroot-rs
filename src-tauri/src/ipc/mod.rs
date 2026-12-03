@@ -8,7 +8,6 @@ pub mod accounts;
 pub mod calendars;
 pub mod events;
 pub mod plan;
-pub mod schema;
 pub mod session;
 pub mod settings;
 pub mod stopwatch;
@@ -46,7 +45,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             plan::query_task_dates,
             plan::list_tags,
             plan::rename_tag,
-            schema::get_task_schema,
             window::window_restore_main,
             window::set_minitracker_visible,
             window::hide_launcher,

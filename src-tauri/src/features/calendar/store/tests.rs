@@ -5,7 +5,7 @@ use super::query;
 use super::state::StoreState;
 use crate::features::calendar::domain::FilterGroup;
 use crate::features::calendar::domain::{
-    AppTask, AppTaskFilter, AppTaskFilterColumn, EventPatch, EventScope, FilterOperator, TaskId,
+    AppTask, AppTaskFilter, TaskFilterColumn, EventPatch, EventScope, FilterOperator, TaskId,
     TaskPatch, TaskPriority,
 };
 use serde_json::json;
@@ -421,7 +421,7 @@ fn priority_filter_compares_the_numeric_bucket() {
     let filtered = query::query_tasks(
         &tasks,
         &FilterGroup::from(vec![AppTaskFilter {
-            column: Some(AppTaskFilterColumn::Priority),
+            column: Some(TaskFilterColumn::Priority),
             operator: Some(FilterOperator::Is),
             value: Some(json!([4])),
         }]),
@@ -439,7 +439,7 @@ fn empty_filter_values_do_not_match_anything() {
     let filtered = query::query_tasks(
         &tasks,
         &FilterGroup::from(vec![AppTaskFilter {
-            column: Some(AppTaskFilterColumn::Status),
+            column: Some(TaskFilterColumn::Status),
             operator: Some(FilterOperator::IsNot),
             value: Some(json!([])),
         }]),
