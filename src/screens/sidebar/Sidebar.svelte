@@ -3,6 +3,7 @@
     import { store } from '../../lib/store.svelte';
     import DayTimeline from '../plan/day-timeline/DayTimeline.svelte';
     import { buildNewEvent } from '../../lib/domain';
+    import { commands } from '../../lib/safeInvoke.svelte';
     import { useActiveCalendars } from '../../lib/sharedQueries.svelte';
     import {
         createSidebarState,
@@ -78,7 +79,7 @@
             endMinutes: endMins,
         });
         return store
-            .mutate('Failed to create event', () => store.addEvent(newEvent))
+            .mutate('Failed to create event', () => commands.createEvent(newEvent))
             .then((result) => (result.isOk() ? newEvent.id : undefined));
     }
 </script>

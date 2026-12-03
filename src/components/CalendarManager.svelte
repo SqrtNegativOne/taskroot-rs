@@ -1,7 +1,6 @@
 <script lang="ts">
-    import type { Result } from 'neverthrow';
     import type { AppCalendar } from '../lib/domain';
-    import type { AppError } from '../lib/safeInvoke.svelte';
+    import { commands } from '../lib/safeInvoke.svelte';
     import { store } from '../lib/store.svelte';
 
     interface Props {
@@ -20,7 +19,7 @@
 
     async function run(
         operation: string,
-        action: () => Promise<Result<void, AppError>>,
+        action: () => Promise<unknown>,
     ): Promise<void> {
         busy = true;
         await store.mutate(operation, action);
@@ -30,29 +29,29 @@
     async function handleCreate(): Promise<void> {
         const name = newName.trim();
         if (!name) return;
-        await run('Failed to create list', () => store.createCalendar(name, newComponent));
+        await run('Failed to create list', () => commands.createCalendar(name, newComponent));
         newName = '';
     }
 
     async function handleRename(calendar: AppCalendar, value: string): Promise<void> {
         const name = value.trim();
         if (!name || name === calendar.summary) return;
-        await run('Failed to rename list', () => store.renameCalendar(calendar.id, name));
+        await run('Failed to rename list', () => commands.renameCalendar(calendar.id, name));
     }
 
     async function handleColor(calendar: AppCalendar, value: string): Promise<void> {
-        await run('Failed to recolour list', () => store.setCalendarColor(calendar.id, value));
+        await run('Failed to recolour list', () => commands.setCalendarColor(calendar.id, value));
     }
 
     async function handleClearColor(calendar: AppCalendar): Promise<void> {
-        await run('Failed to clear colour', () => store.setCalendarColor(calendar.id, null));
+        await run('Failed to clear colour', () => commands.setCalendarColor(calendar.id, null));
     }
 
     async function handleDelete(calendar: AppCalendar): Promise<void> {
         const kind = calendar.component === 'VTODO' ? 'tasks' : 'events';
         const question = `Delete "${calendar.summary}" and every ${kind} in it? This cannot be undone.`;
         if (!confirm(question)) return;
-        await run('Failed to delete list', () => store.deleteCalendar(calendar.id));
+        await run('Failed to delete list', () => commands.deleteCalendar(calendar.id));
     }
 </script>
 

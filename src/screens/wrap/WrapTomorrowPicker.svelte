@@ -64,7 +64,7 @@
 
     function promoteToTomorrow(task: AppTask): void {
         void store.mutate('Failed to schedule task for tomorrow', () =>
-            store.updateTask(task.id, [
+            commands.updateTask(task.id, [
                 { field: 'status', value: 'next-up' },
                 { field: 'start', value: tomorrowYmd },
             ]),
@@ -79,7 +79,7 @@
             ]
             : [{ field: 'status', value: 'todo' }];
         void store.mutate('Failed to remove task from tomorrow', () =>
-            store.updateTask(task.id, patches),
+            commands.updateTask(task.id, patches),
         );
     }
 
@@ -95,7 +95,7 @@
             priority: DEFAULT_TASK_PRIORITY,
             start: tomorrowYmd,
         };
-        const result = await store.mutate('Failed to create task', () => store.addTask(newTask));
+        const result = await store.mutate('Failed to create task', () => commands.createTask(newTask));
         if (result.isOk()) {
             newTaskTitle = '';
         }

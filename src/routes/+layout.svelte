@@ -6,7 +6,8 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { store, describeError } from '$lib/store.svelte';
+    import { store } from '$lib/store.svelte';
+    import { describeAppError } from '$lib/errors';
     import { commands, events, safeInvoke } from '$lib/safeInvoke.svelte';
     import { Routes } from '$lib/routes';
     import { claimFirstOpenOfDay } from '$lib/dailyStartup';
@@ -46,7 +47,7 @@
             const accounts = await safeInvoke(commands.getAccounts());
             if (disposed) return false;
             if (accounts.isErr()) {
-                store.error = `Could not check the CalDAV account: ${describeError(accounts.error)}`;
+                store.error = `Could not check the CalDAV account: ${describeAppError(accounts.error)}`;
                 return false;
             }
 
@@ -88,7 +89,7 @@
             const initResult = await store.init();
             if (disposed) return;
             if (initResult.isErr()) {
-                store.error = `Error loading data from backend: ${describeError(initResult.error)}`;
+                store.error = `Error loading data from backend: ${describeAppError(initResult.error)}`;
             }
 
             if (isMainWindow) {

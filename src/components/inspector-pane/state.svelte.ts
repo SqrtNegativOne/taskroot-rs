@@ -119,11 +119,11 @@ export class InspectorPaneState {
     }
 
     updateTask = (id: string, patches: TaskPatch[]): void => {
-        void store.mutate('Failed to update task', () => store.updateTask(id, patches));
+        void store.mutate('Failed to update task', () => commands.updateTask(id, patches));
     };
 
     updateEvent = (id: string, patches: EventPatch[]): void => {
-        void store.mutate('Failed to update event', () => store.updateEvent(id, patches));
+        void store.mutate('Failed to update event', () => commands.updateEvent(id, patches));
     };
 
     handleTitleChange = (value: string): void => {
@@ -158,7 +158,7 @@ export class InspectorPaneState {
         if (this.isReadOnly) return;
         const task = this.currentTask;
         if (task) {
-            void store.mutate('Failed to delete task', () => store.deleteTask(task.id));
+            void store.mutate('Failed to delete task', () => commands.deleteTask(task.id));
             this.onClose();
             return;
         }
@@ -172,7 +172,7 @@ export class InspectorPaneState {
             this.recurringModalOpen = true;
             return;
         }
-        void store.mutate('Failed to delete event', () => store.deleteEvent(event.id, 'all'));
+        void store.mutate('Failed to delete event', () => commands.deleteEvent(event.id, 'all', null));
         this.onClose();
     };
 
@@ -227,12 +227,12 @@ export class InspectorPaneState {
             start,
         };
 
-        const created = await store.mutate('Failed to convert event to task', () => store.addTask(task));
+        const created = await store.mutate('Failed to convert event to task', () => commands.createTask(task));
         if (created.isErr()) return;
 
-        const deleteStart = isRecurring(event) ? occurrenceStart : undefined;
+        const deleteStart = isRecurring(event) ? (occurrenceStart ?? null) : null;
         await store.mutate('Failed to remove converted event', () =>
-            store.deleteEvent(event.id, scope, deleteStart),
+            commands.deleteEvent(event.id, scope, deleteStart),
         );
         this.onConverted(task);
     }
@@ -257,7 +257,7 @@ export class InspectorPaneState {
         }
 
         void store.mutate('Failed to delete event', () =>
-            store.deleteEvent(pending.id, scope, occurrenceStart),
+            commands.deleteEvent(pending.id, scope, occurrenceStart ?? null),
         );
         this.onClose();
     };

@@ -178,7 +178,7 @@
         if (onToggleTask) {
             onToggleTask(taskId);
         } else {
-            void store.mutate('Failed to update task', () => store.toggleTask(taskId));
+            void store.mutate('Failed to update task', () => commands.toggleTask(taskId));
         }
     }
 </script>

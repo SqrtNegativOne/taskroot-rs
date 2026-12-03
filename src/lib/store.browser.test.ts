@@ -4,7 +4,7 @@ import { waitFor } from '@testing-library/svelte';
 import type { EventCallback } from '@tauri-apps/api/event';
 import { mockTauriInvoke } from '../test/tauriMock';
 import { mountEffectRoot } from './effectRootHarness.svelte';
-import { useTauriQuery } from './safeInvoke.svelte';
+import { commands, useTauriQuery } from './safeInvoke.svelte';
 
 const eventMock = vi.hoisted(() => ({
     listeners: new Map<string, Set<EventCallback<unknown>>>(),
@@ -45,11 +45,18 @@ describe('AppStore IPC & event contract', () => {
         store.settings = null;
     });
 
-    it('sends field patches without emitting store-updated from the frontend', async () => {
-        await store.updateTask('task-1', [{ field: 'title', value: 'Patched' }]);
-        await store.updateEvent('event-1', [{ field: 'color', value: '#123456' }]);
-        await store.toggleTask('task-1');
+    it('runs typed command mutations through store.mutate without emitting store-updated from the frontend', async () => {
+        const taskRes = await store.mutate('Update task', () =>
+            commands.updateTask('task-1', [{ field: 'title', value: 'Patched' }]),
+        );
+        const eventRes = await store.mutate('Update event', () =>
+            commands.updateEvent('event-1', [{ field: 'color', value: '#123456' }]),
+        );
+        const toggleRes = await store.mutate('Toggle task', () => commands.toggleTask('task-1'));
 
+        expect(taskRes.isOk()).toBe(true);
+        expect(eventRes.isOk()).toBe(true);
+        expect(toggleRes.isOk()).toBe(true);
         expect(tauri.invoke).toHaveBeenCalledWith(
             'update_task',
             { id: 'task-1', patches: [{ field: 'title', value: 'Patched' }] },
@@ -60,6 +67,7 @@ describe('AppStore IPC & event contract', () => {
             { id: 'event-1', patches: [{ field: 'color', value: '#123456' }] },
             undefined,
         );
+        expect(tauri.invoke).toHaveBeenCalledWith('toggle_task', { id: 'task-1' }, undefined);
         expect(eventMock.emit).not.toHaveBeenCalled();
     });
 

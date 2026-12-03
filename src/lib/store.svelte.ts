@@ -1,19 +1,8 @@
 import { commands, events, safeInvoke, type AppError } from './safeInvoke.svelte';
-import { err, ok, ResultAsync, type Result } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 import { describeAppError, normalizeAppError, unknownAppError } from './errors';
 import { notifyError } from './toast';
-import type {
-    AppEvent,
-    AppSettings,
-    AppTask,
-    EventPatch,
-    EventScope,
-    TaskPatch,
-} from './domain';
-
-export function describeError(error: unknown): string {
-    return describeAppError(error);
-}
+import type { AppSettings } from './domain';
 
 export class AppStore {
     settings = $state<AppSettings | null>(null);
@@ -63,102 +52,18 @@ export class AppStore {
     }
 
     /**
-     * Run a mutation and report failure as a transient error notification.
-     * `store.error` stays reserved for the fatal load/bootstrap path.
+     * Run a backend mutation command and report failure as a transient error
+     * notification. `store.error` stays reserved for the fatal load/bootstrap path.
      */
     async mutate<T>(
         operation: string,
-        action: () => PromiseLike<Result<T, AppError>>,
+        action: () => Promise<T>,
     ): Promise<Result<T, AppError>> {
-        const result = await action();
+        const result = await safeInvoke(action());
         if (result.isErr()) {
             notifyError(`${operation}: ${describeAppError(result.error)}`);
         }
         return result;
-    }
-
-    addTask(task: AppTask): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.createTask(task)));
-    }
-
-    updateTask(id: string, patches: TaskPatch[]): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.updateTask(id, patches)));
-    }
-
-    toggleTask(id: string): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.toggleTask(id)));
-    }
-
-    deleteTask(id: string): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.deleteTask(id)));
-    }
-
-    addEvent(event: AppEvent): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.createEvent(event)));
-    }
-
-    updateEvent(id: string, patches: EventPatch[]): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.updateEvent(id, patches)));
-    }
-
-    /** Reschedule one occurrence or the whole series (`scope`). */
-    rescheduleEvent(
-        id: string,
-        startTime: string,
-        endTime: string,
-        isAllDay: boolean,
-        scope: EventScope,
-        occurrenceStart?: string,
-    ): Promise<Result<void, AppError>> {
-        return this.commit(
-            safeInvoke(
-                commands.rescheduleEvent(
-                    id,
-                    startTime,
-                    endTime,
-                    isAllDay,
-                    scope,
-                    occurrenceStart ?? null,
-                ),
-            ),
-        );
-    }
-
-    deleteEvent(
-        id: string,
-        scope: EventScope,
-        occurrenceStart?: string,
-    ): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.deleteEvent(id, scope, occurrenceStart ?? null)));
-    }
-
-    createCalendar(
-        displayName: string,
-        component: 'VEVENT' | 'VTODO',
-    ): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.createCalendar(displayName, component)));
-    }
-
-    renameCalendar(href: string, displayName: string): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.renameCalendar(href, displayName)));
-    }
-
-    renameTag(from: string, to: string): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.renameTag(from, to)));
-    }
-
-    setCalendarColor(href: string, color: string | null): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.setCalendarColor(href, color)));
-    }
-
-    deleteCalendar(href: string): Promise<Result<void, AppError>> {
-        return this.commit(safeInvoke(commands.deleteCalendar(href)));
-    }
-
-    private async commit(command: ResultAsync<unknown, AppError>): Promise<Result<void, AppError>> {
-        const result = await command;
-        if (result.isErr()) return err(result.error);
-        return ok(undefined);
     }
 }
 

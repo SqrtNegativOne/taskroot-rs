@@ -82,7 +82,7 @@
     }
 
     function handleToggleTask(taskId: string) {
-        void store.mutate('Failed to update task', () => store.toggleTask(taskId));
+        void store.mutate('Failed to update task', () => commands.toggleTask(taskId));
     }
 
     let eventFilters = $state<FilterGroup<AppEventFilter>>(emptyFilterGroup());

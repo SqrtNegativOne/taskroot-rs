@@ -83,7 +83,7 @@
         }
         renaming = true;
         const result = await store.mutate('Failed to rename tag', () =>
-            store.renameTag(from, trimmedDraft),
+            commands.renameTag(from, trimmedDraft),
         );
         renaming = false;
         if (result.isOk()) {

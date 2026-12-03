@@ -4,6 +4,7 @@
     import type { AppTask, EventInstance, TaskPatch } from '../../lib/domain';
     import { buildNewEvent, DEFAULT_TASK_PRIORITY } from '../../lib/domain';
     import { parseLocalYmd } from '../../lib/time';
+    import { commands } from '../../lib/safeInvoke.svelte';
     import { useActiveCalendars } from '../../lib/sharedQueries.svelte';
     import type { InspectorTarget } from '../../components/inspector-pane/state.svelte';
 
@@ -53,7 +54,7 @@
         });
         inspectorState = { type: 'event', id: event.id, draft: event };
         void store
-            .mutate('Failed to schedule task', () => store.addEvent(event))
+            .mutate('Failed to schedule task', () => commands.createEvent(event))
             .then((result) => {
                 if (result.isErr() && inspectorState?.id === event.id) inspectorState = undefined;
             });
@@ -64,7 +65,7 @@
         defaultDuration: () => store.settings?.default_task_duration || 30,
         onSetStart: (task, date) => {
             void store.mutate('Failed to set task start', () =>
-                store.updateTask(task.id, [{ field: 'start', value: date }]));
+                commands.updateTask(task.id, [{ field: 'start', value: date }]));
         },
         onSchedule: (task, slot) => scheduleTask(task, slot),
     });
@@ -77,7 +78,7 @@
                 ? 'Failed to move task due date'
                 : 'Failed to move task start date';
             void store.mutate(label, () =>
-                store.updateTask(marker.taskId, [{ field, value }]));
+                commands.updateTask(marker.taskId, [{ field, value }]));
         },
         onSchedule: (marker, slot) => scheduleTask({ id: marker.taskId, title: marker.title }, slot),
     });
@@ -91,12 +92,12 @@
             priority: defaults?.priority ?? DEFAULT_TASK_PRIORITY,
         };
         inspectorState = { type: 'task', id: newTask.id, draft: newTask };
-        const result = await store.mutate('Failed to create task', () => store.addTask(newTask));
+        const result = await store.mutate('Failed to create task', () => commands.createTask(newTask));
         if (result.isErr() && inspectorState?.id === newTask.id) inspectorState = undefined;
     }
 
     function onDeleteTask(id: string) {
-        void store.mutate('Failed to delete task', () => store.deleteTask(id));
+        void store.mutate('Failed to delete task', () => commands.deleteTask(id));
         if (inspectorState?.id === id) inspectorState = undefined;
     }
 
@@ -110,7 +111,7 @@
             endMinutes: endMins,
         });
         inspectorState = { type: 'event', id: newEvent.id, draft: newEvent };
-        const result = await store.mutate('Failed to create event', () => store.addEvent(newEvent));
+        const result = await store.mutate('Failed to create event', () => commands.createEvent(newEvent));
         if (result.isOk()) return newEvent.id;
         if (inspectorState?.id === newEvent.id) inspectorState = undefined;
         return undefined;
@@ -150,7 +151,7 @@
                             void stopwatchState.startTask(task);
                         }}
                         onUpdateTask={(id: string, patches: TaskPatch[]) => {
-                            void store.mutate('Failed to update task', () => store.updateTask(id, patches));
+                            void store.mutate('Failed to update task', () => commands.updateTask(id, patches));
                         }}
                         onTaskClick={(task: AppTask) => {
                             inspectorState = { type: 'task', id: task.id };

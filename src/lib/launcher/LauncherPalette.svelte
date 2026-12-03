@@ -88,7 +88,7 @@
             current,
             Intl.DateTimeFormat().resolvedOptions().timeZone,
         );
-        const result = await store.mutate('Failed to create task', () => store.addTask(task));
+        const result = await store.mutate('Failed to create task', () => commands.createTask(task));
         if (result.isOk()) await hide();
     }
 

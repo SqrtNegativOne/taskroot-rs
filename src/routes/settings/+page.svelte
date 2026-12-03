@@ -2,17 +2,19 @@
     import { onMount } from 'svelte';
 
     import { commands, safeInvoke } from '$lib/safeInvoke.svelte';
+    import { useActiveCalendars } from '$lib/sharedQueries.svelte';
 
     import SettingRow from './SettingRow.svelte';
     import AccountPanel from './AccountPanel.svelte';
-    import type { AppCalendar, AppSettings, SettingsSchema, SettingValue } from '$lib/domain';
+    import type { AppSettings, SettingsSchema, SettingValue } from '$lib/domain';
 
     const ACCOUNT_TAB_ID = 'account';
     type SettingKey = keyof AppSettings;
 
     let schema = $state<SettingsSchema | null>(null);
     let settings = $state<AppSettings | null>(null);
-    let calendars = $state<AppCalendar[]>([]);
+    const calendarsQuery = useActiveCalendars();
+    let calendars = $derived(calendarsQuery.data ?? []);
     let activeTabId = $state(ACCOUNT_TAB_ID);
     let saveError = $state<string | null>(null);
 
@@ -30,17 +32,7 @@
     });
 
     async function initialize(): Promise<void> {
-        await Promise.all([loadSchema(), loadSettings(), loadCalendars()]);
-    }
-
-    async function loadCalendars(): Promise<void> {
-        const result = await safeInvoke(commands.getActiveCalendars());
-        result.match(
-            (loaded) => {
-                calendars = loaded;
-            },
-            (error) => console.error('Failed to load calendars:', error)
-        );
+        await Promise.all([loadSchema(), loadSettings()]);
     }
 
     async function loadSchema(): Promise<void> {

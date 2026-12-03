@@ -1,4 +1,5 @@
 import type { EventInstance, EventScope } from '../../../lib/domain';
+import { commands } from '../../../lib/safeInvoke.svelte';
 import { store } from '../../../lib/store.svelte';
 
 type PendingReschedule = {
@@ -27,13 +28,13 @@ export function createReschedulePrompt() {
         operation: string,
     ) {
         void store.mutate(operation, () =>
-            store.rescheduleEvent(
+            commands.rescheduleEvent(
                 instance.id,
                 startTime,
                 endTime,
                 isAllDay,
                 scope,
-                instance.occurrenceStart,
+                instance.occurrenceStart ?? null,
             ),
         );
     }

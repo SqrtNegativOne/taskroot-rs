@@ -2,9 +2,10 @@
     import CalendarManager from '../../components/CalendarManager.svelte';
     import AccountProfiles from '../../components/accounts/AccountProfiles.svelte';
     import { commands, useAutoQuery } from '../../lib/safeInvoke.svelte';
+    import { useActiveCalendars } from '../../lib/sharedQueries.svelte';
 
     const accounts = useAutoQuery(commands.getAccounts);
-    const calendars = useAutoQuery(commands.getActiveCalendars);
+    const calendars = useActiveCalendars();
 </script>
 
 <AccountProfiles />

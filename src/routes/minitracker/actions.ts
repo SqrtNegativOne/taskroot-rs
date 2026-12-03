@@ -15,7 +15,7 @@ export function createMinitrackerActions(deps: MinitrackerActionDeps) {
     async function setTaskStatus(task: AppTask, status: AppTaskStatus): Promise<void> {
         if (task.status === status) return;
         await store.mutate('Failed to update task status', () =>
-            store.updateTask(task.id, [{ field: 'status', value: status }]));
+            commands.updateTask(task.id, [{ field: 'status', value: status }]));
     }
 
     async function stopClock(): Promise<void> {
@@ -42,7 +42,7 @@ export function createMinitrackerActions(deps: MinitrackerActionDeps) {
             priority: DEFAULT_TASK_PRIORITY,
         };
 
-        const result = await store.mutate('Failed to create task', () => store.addTask(newTask));
+        const result = await store.mutate('Failed to create task', () => commands.createTask(newTask));
         if (result.isOk()) {
             await deps.closeMenu();
             await stopwatchState.startTask(newTask);

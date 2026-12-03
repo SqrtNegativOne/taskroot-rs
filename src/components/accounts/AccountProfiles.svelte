@@ -2,7 +2,7 @@
     import { onMount, untrack } from 'svelte';
     import AccountForm from './AccountForm.svelte';
     import type { AccountProfile } from '../../lib/domain';
-    import { commands, describeAppError, safeInvoke, useTauriQuery } from '../../lib/safeInvoke.svelte';
+    import { commands, describeAppError, useTauriQuery } from '../../lib/safeInvoke.svelte';
     import { store } from '../../lib/store.svelte';
 
     interface Props {
@@ -21,7 +21,7 @@
         if (busy) return;
         busy = id;
         error = null;
-        const result = await store.mutate('Could not switch account', () => safeInvoke(commands.switchAccount(id)));
+        const result = await store.mutate('Could not switch account', () => commands.switchAccount(id));
         busy = null;
         if (result.isErr()) {
             error = describeAppError(result.error);
@@ -36,7 +36,7 @@
         if (busy || !confirm(`Forget ${profile.account.username} on ${profile.account.serverUrl}? This removes its saved password, not its server data.`)) return;
         busy = profile.id;
         error = null;
-        const result = await store.mutate('Could not remove account', () => safeInvoke(commands.removeAccount(profile.id)));
+        const result = await store.mutate('Could not remove account', () => commands.removeAccount(profile.id));
         busy = null;
         if (result.isErr()) {
             error = describeAppError(result.error);
@@ -50,7 +50,7 @@
         if (busy) return;
         busy = 'disconnect';
         error = null;
-        const result = await store.mutate('Could not disconnect account', () => safeInvoke(commands.disconnectAccount()));
+        const result = await store.mutate('Could not disconnect account', () => commands.disconnectAccount());
         busy = null;
         if (result.isErr()) error = describeAppError(result.error);
         else await accounts.execute();

@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { AppTask } from '../../lib/domain';
+    import { commands } from '../../lib/safeInvoke.svelte';
     import { store } from '../../lib/store.svelte';
     import { formatHhMm, minutesSinceMidnight, toWallClockParts } from '../../lib/time';
 
@@ -28,18 +29,18 @@
     }
 
     function markDone(task: AppTask): void {
-        void store.mutate('Failed to complete task', () => store.toggleTask(task.id));
+        void store.mutate('Failed to complete task', () => commands.toggleTask(task.id));
     }
 
     function pushToTomorrow(task: AppTask): void {
         void store.mutate('Failed to push task to tomorrow', () =>
-            store.updateTask(task.id, [{ field: 'start', value: tomorrowYmd }]),
+            commands.updateTask(task.id, [{ field: 'start', value: tomorrowYmd }]),
         );
     }
 
     function moveToBacklog(task: AppTask): void {
         void store.mutate('Failed to move task to backlog', () =>
-            store.updateTask(task.id, [{ field: 'status', value: 'todo' }]),
+            commands.updateTask(task.id, [{ field: 'status', value: 'todo' }]),
         );
     }
 </script>
