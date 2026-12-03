@@ -14,15 +14,7 @@ async fn disposable_dummy_accounts_switch_real_resources_without_keychain_access
         Arc::new(MemoryCredentials::default()),
         HttpClient::new().unwrap(),
     );
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
-    store
-        .write(|store| {
-            store.settings.default_task_duration = 42;
-            store
-                .ui_state
-                .insert("test.window".to_string(), serde_json::json!({"width": 800}));
-        })
-        .await;
+    let store = StoreState::new(Store::new());
     let server = "http://127.0.0.1:15232";
     service
         .connect(&store, server, "taskroot-dummy-a", "dummy-a-only")
@@ -59,18 +51,6 @@ async fn disposable_dummy_accounts_switch_real_resources_without_keychain_access
                 .values()
                 .all(|resource| resource.href.starts_with("/taskroot-dummy-a/")))
             .await
-    );
-    assert_eq!(
-        store
-            .read(|store| store.settings.default_task_duration)
-            .await,
-        42
-    );
-    assert_eq!(
-        store
-            .read(|store| store.ui_state.get("test.window").cloned())
-            .await,
-        Some(serde_json::json!({"width": 800}))
     );
 }
 

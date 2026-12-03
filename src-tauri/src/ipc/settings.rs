@@ -7,7 +7,7 @@ use serde_json::Value;
 use tauri_specta::Event;
 
 use crate::error::AppError;
-use crate::ipc::session::store_state;
+use crate::ipc::session::settings_state;
 use crate::ipc_events::SettingsUpdated;
 use crate::settings::{metadata, storage, AppSettings, SettingsSchema};
 
@@ -27,7 +27,7 @@ pub fn get_settings_schema() -> SettingsSchema {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_settings(app: tauri::AppHandle) -> Result<AppSettings, AppError> {
-    let state = store_state(&app)?;
+    let state = settings_state(&app)?;
     storage::read_settings(&state).await
 }
 
@@ -43,7 +43,7 @@ pub async fn update_setting(
     key: String,
     value: Value,
 ) -> Result<(), AppError> {
-    let state = store_state(&app)?;
+    let state = settings_state(&app)?;
     storage::write_setting(&state, &key, &value).await?;
     let _ = SettingsUpdated.emit(&app);
     Ok(())
@@ -59,7 +59,7 @@ pub async fn update_setting(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_ui_state(app: tauri::AppHandle, key: String) -> Result<Value, AppError> {
-    let state = store_state(&app)?;
+    let state = settings_state(&app)?;
     storage::read_ui_state(&state, &key).await
 }
 
@@ -76,6 +76,6 @@ pub async fn set_ui_state(
     key: String,
     value: Value,
 ) -> Result<(), AppError> {
-    let state = store_state(&app)?;
+    let state = settings_state(&app)?;
     storage::write_ui_state(&state, &key, &value).await
 }

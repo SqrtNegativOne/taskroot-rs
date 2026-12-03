@@ -41,7 +41,7 @@ async fn failed_persistence_does_not_forget_an_account_or_leak_new_credentials()
         credentials.clone(),
         HttpClient::new().unwrap(),
     );
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let first = server("first").await;
     let second = server("second").await;
     service
@@ -94,7 +94,7 @@ async fn missing_credentials_fail_without_an_environment_or_other_profile_fallba
         credentials.clone(),
         HttpClient::new().unwrap(),
     );
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let first = server("first").await;
     let second = server("second").await;
     service

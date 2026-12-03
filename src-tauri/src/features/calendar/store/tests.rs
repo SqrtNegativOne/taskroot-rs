@@ -1,7 +1,6 @@
-//! Store persistence and query tests.
+//! Store query, index, and write-operation tests.
 
 use super::model::Store;
-use super::persist;
 use super::query;
 use super::state::StoreState;
 use crate::features::calendar::domain::FilterGroup;
@@ -23,8 +22,7 @@ const SERIES_HREF: &str = "/cal/series.ics";
 const SERIES_COLLECTION: &str = "/cal/";
 
 fn store_with_series(raw: &str) -> Store {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store.calendars = vec![CalendarInfo {
         href: SERIES_COLLECTION.to_string(),
         display_name: "Cal".to_string(),
@@ -80,8 +78,7 @@ const TASK_WITH_TAGS: &str = include_str!("../ics/fixtures/tasks-org-task-alarm.
 
 #[test]
 fn tag_names_are_deduped_and_sorted_across_events_and_tasks() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store
         .set_resource("/cal/event.ics", "/cal/", None, all_day())
         .unwrap();
@@ -94,71 +91,6 @@ fn tag_names_are_deduped_and_sorted_across_events_and_tasks() {
 
 fn series_raw(store: &Store) -> &str {
     &store.resource_for_event("series").unwrap().raw
-}
-
-#[test]
-fn settings_round_trip_and_partial_or_malformed_files_fall_back_to_defaults() {
-    let dir = tempfile::tempdir().unwrap();
-    let dir = dir.path();
-    let settings = crate::settings::AppSettings {
-        clock_style: crate::settings::ClockStyle::Counter,
-        ..crate::settings::AppSettings::default()
-    };
-    persist::write_settings(dir, &settings).unwrap();
-
-    let loaded = persist::read_settings(dir);
-    assert_eq!(loaded.clock_style, crate::settings::ClockStyle::Counter);
-
-    std::fs::write(persist::settings_path(dir), r#"{"pause_minutes":20}"#).unwrap();
-    let partial = persist::read_settings(dir);
-    assert_eq!(partial.pause_minutes, 20, "the stored field must be kept");
-    assert_eq!(
-        serde_json::to_value(partial).unwrap(),
-        serde_json::to_value(crate::settings::AppSettings {
-            pause_minutes: 20,
-            ..crate::settings::AppSettings::default()
-        })
-        .unwrap(),
-        "fields the file omits must be completed from the defaults"
-    );
-
-    std::fs::write(persist::settings_path(dir), "not json").unwrap();
-    let fallback = persist::read_settings(dir);
-    assert_eq!(
-        serde_json::to_value(fallback).unwrap(),
-        serde_json::to_value(crate::settings::AppSettings::default()).unwrap()
-    );
-    assert!(dir.join("settings.json.bad").exists());
-}
-
-#[test]
-fn apply_setting_rejects_a_wrong_type_and_ignores_unknown_keys() {
-    let mut settings = crate::settings::AppSettings::default();
-
-    let error = persist::apply_setting(&mut settings, "pause_minutes", &json!("15"))
-        .expect_err("a string must be rejected for an i32 setting");
-    assert_eq!(error.code(), "invalid-input");
-
-    assert!(!persist::apply_setting(&mut settings, "not_a_setting", &json!(1)).unwrap());
-}
-
-#[test]
-fn ui_state_round_trips_and_keeps_unknown_keys() {
-    let dir = tempfile::tempdir().unwrap();
-    let dir = dir.path();
-    let mut state = serde_json::Map::new();
-    state.insert(
-        "ui.date_grid.filters".to_string(),
-        json!([{ "column": "status" }]),
-    );
-
-    persist::write_ui_state(dir, &state).unwrap();
-
-    let loaded = persist::read_ui_state(dir);
-    assert_eq!(
-        loaded.get("ui.date_grid.filters"),
-        state.get("ui.date_grid.filters")
-    );
 }
 
 #[tokio::test]
@@ -188,8 +120,7 @@ async fn full_load_replaces_the_store_with_the_server_contents() {
         .mount(&server)
         .await;
 
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store
         .set_resource("/cal/stale.ics", "/cal/", None, all_day())
         .unwrap();
@@ -535,8 +466,7 @@ fn calendar(
 }
 
 fn store_with_calendars() -> Store {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store.calendars = vec![
         calendar("/cal/tasks/", "Tasks", CalendarComponent::VTodo, true),
         calendar("/cal/tasks2/", "Tasks 2", CalendarComponent::VTodo, true),
@@ -558,24 +488,26 @@ fn store_with_calendars() -> Store {
     store
 }
 
-fn default_href(store: &Store, component: CalendarComponent) -> Option<&str> {
+fn default_href<'a>(
+    store: &'a Store,
+    component: CalendarComponent,
+    configured: Option<&str>,
+) -> Option<&'a str> {
     store
-        .default_calendar(component, None)
+        .default_calendar(component, None, configured)
         .map(|calendar| calendar.href.as_str())
 }
 
 #[test]
 fn default_calendar_uses_each_configured_list() {
-    let mut store = store_with_calendars();
-    store.settings.default_task_list = "/cal/tasks2/".to_string();
-    store.settings.default_event_list = "/cal/events2/".to_string();
+    let store = store_with_calendars();
 
     assert_eq!(
-        default_href(&store, CalendarComponent::VTodo),
+        default_href(&store, CalendarComponent::VTodo, Some("/cal/tasks2/")),
         Some("/cal/tasks2/")
     );
     assert_eq!(
-        default_href(&store, CalendarComponent::VEvent),
+        default_href(&store, CalendarComponent::VEvent, Some("/cal/events2/")),
         Some("/cal/events2/")
     );
 }
@@ -585,23 +517,21 @@ fn default_calendar_falls_back_to_the_first_writable_list() {
     let store = store_with_calendars();
 
     assert_eq!(
-        default_href(&store, CalendarComponent::VTodo),
+        default_href(&store, CalendarComponent::VTodo, None),
         Some("/cal/tasks/")
     );
     assert_eq!(
-        default_href(&store, CalendarComponent::VEvent),
+        default_href(&store, CalendarComponent::VEvent, Some("")),
         Some("/cal/events/")
     );
 }
 
 #[test]
 fn default_calendar_ignores_a_deleted_wrong_component_or_read_only_default() {
+    let store = store_with_calendars();
     for configured in ["/cal/missing/", "/cal/mismatch/", "/cal/readonly/"] {
-        let mut store = store_with_calendars();
-        store.settings.default_task_list = configured.to_string();
-
         assert_eq!(
-            default_href(&store, CalendarComponent::VTodo),
+            default_href(&store, CalendarComponent::VTodo, Some(configured)),
             Some("/cal/tasks/"),
             "{configured} must not be selected for a task"
         );
@@ -610,10 +540,13 @@ fn default_calendar_ignores_a_deleted_wrong_component_or_read_only_default() {
 
 #[test]
 fn an_explicit_calendar_request_wins_over_the_configured_default() {
-    let mut store = store_with_calendars();
-    store.settings.default_task_list = "/cal/tasks/".to_string();
+    let store = store_with_calendars();
 
-    let selected = store.default_calendar(CalendarComponent::VTodo, Some("/cal/tasks2/"));
+    let selected = store.default_calendar(
+        CalendarComponent::VTodo,
+        Some("/cal/tasks2/"),
+        Some("/cal/tasks/"),
+    );
 
     assert_eq!(
         selected.map(|calendar| calendar.href.as_str()),
@@ -623,10 +556,13 @@ fn an_explicit_calendar_request_wins_over_the_configured_default() {
 
 #[test]
 fn an_invalid_explicit_calendar_request_falls_through_to_the_configured_default() {
-    let mut store = store_with_calendars();
-    store.settings.default_task_list = "/cal/tasks2/".to_string();
+    let store = store_with_calendars();
 
-    let selected = store.default_calendar(CalendarComponent::VTodo, Some("/cal/readonly/"));
+    let selected = store.default_calendar(
+        CalendarComponent::VTodo,
+        Some("/cal/readonly/"),
+        Some("/cal/tasks2/"),
+    );
 
     assert_eq!(
         selected.map(|calendar| calendar.href.as_str()),
@@ -674,6 +610,7 @@ async fn conflict_retry_revalidates_recurring_task_completion_against_refetched_
         &client,
         "t1",
         &[TaskPatch::Status(Some(AppTaskStatus::Done))],
+        None,
     )
     .await
     .expect_err("a remotely added RRULE must block completion on retry");
@@ -718,6 +655,7 @@ async fn read_only_source_collections_reject_deletes_and_moves_before_network_io
             &[TaskPatch::RemoteCollectionId(Some(CollectionId::from(
                 "/cal/tasks/"
             )))],
+            None,
         )
         .await
         .unwrap_err()
@@ -740,6 +678,7 @@ async fn read_only_source_collections_reject_deletes_and_moves_before_network_io
             &[EventPatch::RemoteCollectionId(Some(CollectionId::from(
                 "/cal/events/"
             )))],
+            None,
         )
         .await
         .unwrap_err()
@@ -813,4 +752,111 @@ async fn collection_mutations_bump_store_revision() {
 
     service.delete_calendar(&state, "/cal/tasks/").await.unwrap();
     assert_ne!(state.read(Store::revision).await, after_rename);
+}
+
+#[test]
+fn lookup_indexes_stay_in_sync_across_insert_update_move_remove_and_clear() {
+    const TASK_A: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:First\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+    const TASK_B: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t2\r\nSUMMARY:Second\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+    const TASK_A_REPLACED: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t1-replaced\r\nSUMMARY:Replaced\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+    let mut store = Store::new();
+
+    // 1. Insert recurring series with exception + tasks in two collections.
+    let series_with_exc = with_exception(series());
+    store
+        .set_resource("/cal/events/series.ics", "/cal/events/", Some("\"e1\""), &series_with_exc)
+        .unwrap();
+    store
+        .set_resource("/cal/tasks/t1.ics", "/cal/tasks/", Some("\"t1\""), TASK_A)
+        .unwrap();
+    store
+        .set_resource("/cal/tasks2/t2.ics", "/cal/tasks2/", Some("\"t2\""), TASK_B)
+        .unwrap();
+
+    assert_eq!(
+        store.resource_for_event("series").map(|r| r.href.as_str()),
+        Some("/cal/events/series.ics")
+    );
+    assert_eq!(
+        store
+            .resource_for_event("series@2026-11-02T11:00:00")
+            .map(|r| r.href.as_str()),
+        Some("/cal/events/series.ics")
+    );
+    assert_eq!(store.task("t1").map(|t| t.title.as_str()), Some("First"));
+    assert_eq!(store.task("t2").map(|t| t.title.as_str()), Some("Second"));
+
+    // 2. Replace resource dropping the exception event -> stale exception id unindexed.
+    store
+        .set_resource("/cal/events/series.ics", "/cal/events/", Some("\"e2\""), series())
+        .unwrap();
+    assert!(store.event("series").is_some());
+    assert!(store.event("series@2026-11-02T11:00:00").is_none());
+    assert!(store.resource_for_event("series@2026-11-02T11:00:00").is_none());
+
+    // 3. Replace task resource with a different UID -> old UID unindexed, new UID indexed.
+    store
+        .set_resource("/cal/tasks/t1.ics", "/cal/tasks/", Some("\"t1b\""), TASK_A_REPLACED)
+        .unwrap();
+    assert!(store.task("t1").is_none());
+    assert!(store.resource_for_task("t1").is_none());
+    assert_eq!(
+        store.task("t1-replaced").map(|t| t.title.as_str()),
+        Some("Replaced")
+    );
+
+    // 4. Move resource to a new href -> lookup resolves to the new href.
+    store.remove_resource("/cal/tasks/t1.ics");
+    store
+        .set_resource(
+            "/cal/tasks2/t1-replaced.ics",
+            "/cal/tasks2/",
+            Some("\"t1c\""),
+            TASK_A_REPLACED,
+        )
+        .unwrap();
+    assert_eq!(
+        store.resource_for_task("t1-replaced").map(|r| r.href.as_str()),
+        Some("/cal/tasks2/t1-replaced.ics")
+    );
+
+    // 5. Remove single resource -> unindexed.
+    store.remove_resource("/cal/tasks2/t1-replaced.ics");
+    assert!(store.task("t1-replaced").is_none());
+    assert!(store.resource_for_task("t1-replaced").is_none());
+    assert!(store.task("t2").is_some());
+
+    // 6. Remove collection -> only that collection's resources are unindexed.
+    store.remove_collection_resources("/cal/tasks2/");
+    assert!(store.task("t2").is_none());
+    assert!(store.resource_for_task("t2").is_none());
+    assert!(store.event("series").is_some());
+
+    // 7. Clear resources -> all lookup indexes are cleared.
+    store.clear_resources();
+    assert!(store.event("series").is_none());
+    assert!(store.resource_for_event("series").is_none());
+}
+
+#[tokio::test]
+async fn store_state_rwlock_allows_concurrent_readers() {
+    use std::time::Duration;
+
+    let mut store = Store::new();
+    store
+        .set_resource("/cal/event.ics", "/cal/", None, all_day())
+        .unwrap();
+    let state = StoreState::new(store);
+
+    let first_reader = state.read_guard().await;
+    let second_count = tokio::time::timeout(
+        Duration::from_millis(200),
+        state.read(|s| s.events().len()),
+    )
+    .await
+    .expect("second reader must not block while another reader holds the RwLock");
+
+    assert_eq!(first_reader.events().len(), 1);
+    assert_eq!(second_count, 1);
 }

@@ -60,7 +60,14 @@ pub async fn add_task(args: &TaskAddArgs) -> Result<(), AppError> {
         task.remote_collection_id = Some(CollectionId(href));
     }
 
-    let created = ops::create_task(&session.store, &session.client, task).await?;
+    let default_list = crate::settings::persist::read_settings(&session.dir).default_task_list;
+    let created = ops::create_task(
+        &session.store,
+        &session.client,
+        task,
+        Some(default_list.as_str()),
+    )
+    .await?;
     print_json(&created)
 }
 
@@ -81,7 +88,7 @@ pub async fn set_task(args: &TaskSetArgs) -> Result<(), AppError> {
 
     for id in &args.ids {
         let task_id = session.store.read(|store| find_task(store, id)).await?.id;
-        ops::update_task(&session.store, &session.client, task_id.as_str(), &patches).await?;
+        ops::update_task(&session.store, &session.client, task_id.as_str(), &patches, None).await?;
         updated.push(
             session
                 .store
@@ -106,7 +113,7 @@ pub async fn done_task(ids: &[String]) -> Result<(), AppError> {
 
     for id in ids {
         let task_id = session.store.read(|store| find_task(store, id)).await?.id;
-        ops::update_task(&session.store, &session.client, task_id.as_str(), &patches).await?;
+        ops::update_task(&session.store, &session.client, task_id.as_str(), &patches, None).await?;
         updated.push(
             session
                 .store
@@ -220,9 +227,6 @@ pub(crate) fn task_set_patches(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-    use std::path::PathBuf;
-
     use clap::Parser;
 
     use super::*;
@@ -230,7 +234,6 @@ mod tests {
     use crate::features::calendar::{
         apply_task_patches, Resource, ResourceItems, TaskPriority,
     };
-    use crate::settings::AppSettings;
 
     fn parse_set(tokens: &[&str]) -> TaskSetArgs {
         let mut argv = vec!["taskroot", "task-set", "id"];
@@ -287,25 +290,15 @@ mod tests {
 
     #[test]
     fn show_task_resolves_multiple_ids_in_order() {
-        let mut store = Store {
-            data_dir: PathBuf::new(),
-            resources: BTreeMap::new(),
-            calendars: Vec::new(),
-            settings: AppSettings::default(),
-            ui_state: serde_json::Map::new(),
-            revision: 0,
-        };
+        let mut store = Store::new();
         for (id, title) in [("a2a8-1111", "First"), ("b7c1-2222", "Second")] {
-            store.resources.insert(
-                format!("{id}.ics"),
-                Resource {
-                    href: format!("{id}.ics"),
-                    collection: "/tasks/".to_string(),
-                    etag: None,
-                    raw: String::new(),
-                    items: ResourceItems::Tasks(vec![empty_task(id.into(), title.into())]),
-                },
-            );
+            store.insert_resource(Resource {
+                href: format!("{id}.ics"),
+                collection: "/tasks/".to_string(),
+                etag: None,
+                raw: String::new(),
+                items: ResourceItems::Tasks(vec![empty_task(id.into(), title.into())]),
+            });
         }
 
         let found = resolve_tasks(&store, &["b7c1".to_string(), "a2a8".to_string()]).unwrap();

@@ -25,7 +25,7 @@ async fn same_username_on_two_servers_keeps_both_passwords_and_switches_without_
     let dir = tempfile::tempdir().unwrap();
     let credentials = Arc::new(MemoryCredentials::default());
     let service = service(dir.path(), credentials.clone());
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let first = server("first").await;
     let second = server("second").await;
 
@@ -105,7 +105,7 @@ async fn failed_switch_keeps_the_active_account_and_loaded_data() {
     let dir = tempfile::tempdir().unwrap();
     let credentials = Arc::new(MemoryCredentials::default());
     let service = service(dir.path(), credentials);
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let first = server("first").await;
     let second = server("second").await;
     service
@@ -150,7 +150,7 @@ async fn failed_switch_keeps_the_active_account_and_loaded_data() {
 async fn reconnect_updates_a_profile_and_unknown_ids_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let service = service(dir.path(), Arc::new(MemoryCredentials::default()));
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let server = server("first").await;
     service
         .connect(&store, &server.uri(), "me", "first")
@@ -184,7 +184,7 @@ async fn reconnect_updates_a_profile_and_unknown_ids_are_rejected() {
 async fn an_in_flight_client_lease_prevents_switching_accounts() {
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(service(dir.path(), Arc::new(MemoryCredentials::default())));
-    let store = Arc::new(StoreState::new(Store::load(dir.path().to_path_buf())));
+    let store = Arc::new(StoreState::new(Store::new()));
     let server = server("first").await;
     service
         .connect(&store, &server.uri(), "me", "first")
@@ -211,7 +211,7 @@ async fn collection_lifecycle_routes_through_account_service_and_updates_registr
 
     let dir = tempfile::tempdir().unwrap();
     let service = service(dir.path(), Arc::new(MemoryCredentials::default()));
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
     let server = server("first").await;
     service
         .connect(&store, &server.uri(), "me", "first")

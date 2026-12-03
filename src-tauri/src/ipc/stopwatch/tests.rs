@@ -68,8 +68,7 @@ async fn credits_accumulate_onto_existing_task_time_spent_over_caldav() {
         .mount(&server)
         .await;
 
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store.calendars = vec![CalendarInfo {
         href: TASK_COLLECTION.to_string(),
         display_name: "Tasks".to_string(),

@@ -57,37 +57,24 @@ pub(crate) fn require_component(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-    use std::path::PathBuf;
-
     use super::*;
     use crate::features::calendar::CalendarInfo;
-    use crate::settings::AppSettings;
     use crate::features::calendar::{Resource, ResourceItems};
 
     fn store_with(task_ids: &[&str], calendars: Vec<CalendarInfo>) -> Store {
-        let mut store = Store {
-            data_dir: PathBuf::new(),
-            resources: BTreeMap::new(),
-            calendars,
-            settings: AppSettings::default(),
-            ui_state: serde_json::Map::new(),
-            revision: 0,
-        };
+        let mut store = Store::new();
+        store.calendars = calendars;
         for id in task_ids {
-            store.resources.insert(
-                format!("{id}.ics"),
-                Resource {
-                    href: format!("{id}.ics"),
-                    collection: "/tasks/".to_string(),
-                    etag: None,
-                    raw: String::new(),
-                    items: ResourceItems::Tasks(vec![super::tasks::empty_task(
-                        (*id).to_string(),
-                        "task".into(),
-                    )]),
-                },
-            );
+            store.insert_resource(Resource {
+                href: format!("{id}.ics"),
+                collection: "/tasks/".to_string(),
+                etag: None,
+                raw: String::new(),
+                items: ResourceItems::Tasks(vec![super::tasks::empty_task(
+                    (*id).to_string(),
+                    "task".into(),
+                )]),
+            });
         }
         store
     }

@@ -49,6 +49,7 @@ pub(super) fn collection_for(
     store: &Store,
     component: CalendarComponent,
     requested: Option<&str>,
+    default_collection: Option<&str>,
 ) -> Result<CalendarInfo, AppError> {
     if let Some(requested) = requested {
         if let Some(calendar) = store.calendar(requested) {
@@ -67,7 +68,7 @@ pub(super) fn collection_for(
         }
     }
     store
-        .default_calendar(component, None)
+        .default_calendar(component, None, default_collection)
         .cloned()
         .ok_or_else(|| {
             AppError::InvalidInput(format!("no writable {component} collection is configured"))

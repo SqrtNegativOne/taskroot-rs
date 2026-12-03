@@ -34,6 +34,5 @@ pub use ics::{
 pub use occurrences::{expand_event_instances, single_instance};
 pub use session::{app_calendar, open, Session};
 pub use store::ops::{apply, Fetched};
-pub use store::persist;
 pub use store::{ops, query, Resource, ResourceItems, Store, StoreState};
 pub use task_dates::expand_task_dates;

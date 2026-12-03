@@ -21,11 +21,12 @@ directory; see [storage and data files](architecture.md#storage-and-data-files).
 
 ## Persistence rules
 
-- **`settings.json`** (`store/persist.rs`): deserializes into `AppSettings` as a
-  whole object. Missing fields fall back to `AppSettings::default()`. A
-  malformed or wrongly typed file is renamed to `settings.json.bad` and replaced
-  with defaults. `apply_setting` rejects invalid types for known keys (`invalid-input`)
-  and ignores unknown keys.
+- **`settings.json`** (`settings/persist.rs`, managed via `SettingsState` in
+  `settings/storage.rs`): deserializes into `AppSettings` as a whole object.
+  Missing fields fall back to `AppSettings::default()`. A malformed or wrongly
+  typed file is renamed to `settings.json.bad` and replaced with defaults.
+  `apply_setting` rejects invalid types for known keys (`invalid-input`) and
+  ignores unknown keys.
 - **`ui-state.json`** (`get_ui_state` / `set_ui_state`): flat `{ "<key>": value }`
   map for per-component UI state (panel sizes, filters, sidebar notes, mini
   tracker position). On the frontend, access it via `persistState` in

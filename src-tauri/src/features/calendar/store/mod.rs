@@ -1,11 +1,11 @@
-//! In-memory store and JSON persistence.
+//! In-memory `CalDAV` resource store.
 //!
 //! The resource map is filled from `CalDAV` at startup and on Refresh; edits
 //! merge into the stored raw body and `PUT` it back immediately.
 
+mod index;
 pub mod model;
 pub mod ops;
-pub mod persist;
 pub mod query;
 pub mod state;
 

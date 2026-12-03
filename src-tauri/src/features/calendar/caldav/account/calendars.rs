@@ -151,7 +151,7 @@ impl AccountService {
         {
             active.account.calendars.clone_from(&calendars);
         }
-        let mut store = state.lock().await;
+        let mut store = state.write_guard().await;
         self.repository.write(registry)?;
         if let Some(href) = removed_href {
             store.remove_collection_resources(href);

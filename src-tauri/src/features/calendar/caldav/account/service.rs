@@ -96,7 +96,7 @@ impl AccountService {
             account: account.clone(),
         });
         registry.active_id = Some(id.clone());
-        let mut store = store.lock().await;
+        let mut store = store.write_guard().await;
         if let Err(error) = self.repository.write(&registry) {
             self.restore_password(&id, previous.as_deref());
             return Err(error);
@@ -127,7 +127,7 @@ impl AccountService {
             .ok_or_else(no_account)?;
         profile.account = account;
         registry.active_id = Some(id.to_string());
-        let mut store = store.lock().await;
+        let mut store = store.write_guard().await;
         self.repository.write(&registry)?;
         apply(&mut store, fetched);
         drop(store);
@@ -148,7 +148,7 @@ impl AccountService {
             discovery::refresh_calendar_list(&client, &account.home_href, &account.calendars)
                 .await?;
         let fetched = fetch(&client, &account).await?;
-        let mut store = state.lock().await;
+        let mut store = state.write_guard().await;
         if store.revision() != revision {
             return Ok(());
         }

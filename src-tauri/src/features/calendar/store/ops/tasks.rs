@@ -28,6 +28,7 @@ pub async fn create_task(
     state: &StoreState,
     client: &CalDavClient,
     mut task: AppTask,
+    default_collection: Option<&str>,
 ) -> Result<AppTask, AppError> {
     let (collection, href, raw, base_revision) = state
         .read(|store| {
@@ -35,6 +36,7 @@ pub async fn create_task(
                 store,
                 CalendarComponent::VTodo,
                 task.remote_collection_id.as_ref().map(|id| id.as_str()),
+                default_collection,
             )?;
             let uid = task.id.as_str();
             require_uid(uid)?;
@@ -79,6 +81,7 @@ pub async fn update_task(
     client: &CalDavClient,
     id: &str,
     patches: &[TaskPatch],
+    default_collection: Option<&str>,
 ) -> Result<(), AppError> {
     let (resource, target, merged, base_revision) = state
         .read(|store| {
@@ -91,7 +94,7 @@ pub async fn update_task(
             ensure_not_ending_a_series(&resource, &task)?;
             let target = match task.remote_collection_id.as_deref() {
                 Some(href) => writable_calendar(store, href, CalendarComponent::VTodo)?,
-                None => collection_for(store, CalendarComponent::VTodo, None)?,
+                None => collection_for(store, CalendarComponent::VTodo, None, default_collection)?,
             };
             if target.href != resource.collection {
                 ensure_source_writable(store, &resource.collection)?;

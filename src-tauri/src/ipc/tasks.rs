@@ -3,7 +3,7 @@ use tauri_specta::Event;
 use crate::error::AppError;
 use crate::features::calendar as domain;
 use crate::features::calendar::ops;
-use crate::ipc::session::{client_for, store_state};
+use crate::ipc::session::{client_for, settings_state, store_state};
 use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
 
 async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
@@ -25,7 +25,8 @@ async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
 pub async fn create_task(app: tauri::AppHandle, task: domain::AppTask) -> Result<(), AppError> {
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
-    ops::create_task(&state, &client, task).await?;
+    let default_list = settings_state(&app)?.default_task_list().await;
+    ops::create_task(&state, &client, task, default_list.as_deref()).await?;
     let _ = StoreUpdated.emit(&app);
     Ok(())
 }
@@ -43,7 +44,8 @@ pub async fn update_task(
     let completed = domain::patches_mark_task_done(&patches);
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
-    ops::update_task(&state, &client, &id, &patches).await?;
+    let default_list = settings_state(&app)?.default_task_list().await;
+    ops::update_task(&state, &client, &id, &patches, default_list.as_deref()).await?;
     if completed {
         clear_focus(&app, &id).await;
     }
@@ -72,7 +74,7 @@ pub async fn toggle_task(app: tauri::AppHandle, id: String) -> Result<(), AppErr
     let completed = new_status == domain::AppTaskStatus::Done;
     let patches = [domain::TaskPatch::Status(Some(new_status))];
 
-    ops::update_task(&state, &client, &id, &patches).await?;
+    ops::update_task(&state, &client, &id, &patches, None).await?;
     if completed {
         clear_focus(&app, &id).await;
     }

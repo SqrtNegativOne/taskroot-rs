@@ -56,8 +56,14 @@ pub(crate) async fn apply_time_spent_credits(
         };
         let prev_secs = prev_opt.unwrap_or(0).max(0);
         let next = prev_secs.saturating_add(*added_secs);
-        if let Err(error) =
-            ops::update_task(state, client, task_id, &[TaskPatch::TimeSpent(Some(next))]).await
+        if let Err(error) = ops::update_task(
+            state,
+            client,
+            task_id,
+            &[TaskPatch::TimeSpent(Some(next))],
+            None,
+        )
+        .await
         {
             eprintln!("Failed to credit stopwatch time for task {task_id}: {error}");
         } else {

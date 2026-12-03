@@ -22,6 +22,7 @@
 mod clock_style;
 mod colour_scheme;
 pub mod metadata;
+pub mod persist;
 pub mod storage;
 
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub use colour_scheme::ColourScheme;
 pub use metadata::{
     SettingKind, SettingMeta, SettingOption, SettingSection, SettingTab, SettingsSchema,
 };
+pub use storage::SettingsState;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, SettingsMeta)]
 #[serde(default)]

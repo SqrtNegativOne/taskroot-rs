@@ -5,7 +5,7 @@ use crate::features::calendar::ops;
 use crate::features::calendar::{
     AppCalendar, AppEvent, CalendarDateTime, EventPatch, EventScope,
 };
-use crate::ipc::session::{app_calendar, client_for, store_state};
+use crate::ipc::session::{app_calendar, client_for, settings_state, store_state};
 use crate::ipc_events::StoreUpdated;
 
 /// # Errors
@@ -17,7 +17,8 @@ use crate::ipc_events::StoreUpdated;
 pub async fn create_event(app: tauri::AppHandle, event: AppEvent) -> Result<(), AppError> {
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
-    ops::create_event(&state, &client, event).await?;
+    let default_list = settings_state(&app)?.default_event_list().await;
+    ops::create_event(&state, &client, event, default_list.as_deref()).await?;
     let _ = StoreUpdated.emit(&app);
     Ok(())
 }
@@ -34,7 +35,8 @@ pub async fn update_event(
 ) -> Result<(), AppError> {
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
-    ops::update_event(&state, &client, &id, &patches).await?;
+    let default_list = settings_state(&app)?.default_event_list().await;
+    ops::update_event(&state, &client, &id, &patches, default_list.as_deref()).await?;
     let _ = StoreUpdated.emit(&app);
     Ok(())
 }

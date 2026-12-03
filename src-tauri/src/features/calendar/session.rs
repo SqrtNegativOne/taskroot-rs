@@ -29,7 +29,7 @@ pub struct Session {
 ///
 /// Propagates account, discovery and load failures.
 pub async fn open(dir: PathBuf) -> Result<Session, AppError> {
-    let store = StoreState::new(Store::load(dir.clone()));
+    let store = StoreState::new(Store::new());
     let http = HttpClient::new()?;
     let accounts = AccountService::new(
         Arc::new(JsonAccountRepository::new(dir.clone())),

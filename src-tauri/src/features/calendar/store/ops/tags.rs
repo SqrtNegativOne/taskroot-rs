@@ -78,10 +78,10 @@ pub async fn rename_tag(
         .await?;
 
     for (id, tags) in task_edits {
-        update_task(state, client, &id, &[TaskPatch::Tags(tags)]).await?;
+        update_task(state, client, &id, &[TaskPatch::Tags(tags)], None).await?;
     }
     for (id, tags) in event_edits {
-        update_event(state, client, &id, &[EventPatch::Tags(tags)]).await?;
+        update_event(state, client, &id, &[EventPatch::Tags(tags)], None).await?;
     }
     Ok(())
 }
@@ -177,8 +177,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let dir = tempfile::tempdir().unwrap();
-        let mut store = Store::load(dir.path().to_path_buf());
+        let mut store = Store::new();
         store.calendars = vec![
             CalendarInfo {
                 href: "/cal/tasks/".to_string(),

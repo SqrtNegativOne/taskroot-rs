@@ -26,6 +26,7 @@ pub async fn create_event(
     state: &StoreState,
     client: &CalDavClient,
     mut event: AppEvent,
+    default_collection: Option<&str>,
 ) -> Result<AppEvent, AppError> {
     let (collection, href, raw, base_revision) = state
         .read(|store| {
@@ -33,6 +34,7 @@ pub async fn create_event(
                 store,
                 CalendarComponent::VEvent,
                 event.remote_collection_id.as_ref().map(|id| id.as_str()),
+                default_collection,
             )?;
             let uid = event.id.as_str();
             require_uid(uid)?;
@@ -77,6 +79,7 @@ pub async fn update_event(
     client: &CalDavClient,
     id: &str,
     patches: &[EventPatch],
+    default_collection: Option<&str>,
 ) -> Result<(), AppError> {
     let (resource, target, merged, base_revision) = state
         .read(|store| {
@@ -88,7 +91,7 @@ pub async fn update_event(
             apply_event_patches(&mut event, patches);
             let target = match event.remote_collection_id.as_deref() {
                 Some(href) => writable_calendar(store, href, CalendarComponent::VEvent)?,
-                None => collection_for(store, CalendarComponent::VEvent, None)?,
+                None => collection_for(store, CalendarComponent::VEvent, None, default_collection)?,
             };
             if target.href != resource.collection {
                 ensure_source_writable(store, &resource.collection)?;
@@ -196,7 +199,7 @@ pub async fn reschedule_event(
             EventPatch::EndTime(end_time),
             EventPatch::IsAllDay(Some(is_all_day)),
         ];
-        return update_event(state, client, &target_id, &patches).await;
+        return update_event(state, client, &target_id, &patches, None).await;
     }
 
     if !event.is_recurring() || event.recurring_event_id.is_some() {
@@ -205,7 +208,7 @@ pub async fn reschedule_event(
             EventPatch::EndTime(end_time),
             EventPatch::IsAllDay(Some(is_all_day)),
         ];
-        return update_event(state, client, &id, &patches).await;
+        return update_event(state, client, &id, &patches, None).await;
     }
 
     let occurrence = selected_occurrence(&event, occurrence_start);

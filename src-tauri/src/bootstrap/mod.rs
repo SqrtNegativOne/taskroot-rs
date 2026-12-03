@@ -6,6 +6,7 @@ use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use crate::features::{calendar, reminders, stopwatch};
 use crate::ipc;
 use crate::platform;
+use crate::settings::SettingsState;
 
 pub const LAUNCHER_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 
@@ -90,12 +91,14 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         std::sync::Arc::new(calendar::account::KeychainCredentials),
         http,
     ));
-    let store = calendar::Store::load(data_dir);
-    let focus_feed_enabled = store.settings.focus_feed_enabled;
-    let focus_feed_port = store.settings.focus_feed_port;
-    let minitracker_enabled = store.settings.mini_tracker_enabled;
+    let mut settings_state = SettingsState::load(data_dir);
+    let initial = settings_state.current_settings();
+    let focus_feed_enabled = initial.focus_feed_enabled;
+    let focus_feed_port = initial.focus_feed_port;
+    let minitracker_enabled = initial.mini_tracker_enabled;
     platform::start_minitracker_topmost_guard(&handle);
-    handle.manage(calendar::StoreState::new(store));
+    handle.manage(settings_state);
+    handle.manage(calendar::StoreState::new(calendar::Store::new()));
     let mini_handle = handle.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) =

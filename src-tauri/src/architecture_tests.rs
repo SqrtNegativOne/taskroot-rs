@@ -49,3 +49,21 @@ fn cli_imports_only_the_calendar_feature() {
         "the headless client depends on features::calendar and settings only"
     );
 }
+
+#[test]
+fn settings_never_imports_features_ipc_or_bootstrap() {
+    assert_eq!(
+        architecture::forbidden_imports_in("src/settings", &["features", "ipc", "bootstrap"]),
+        Vec::<String>::new(),
+        "settings owns its own storage/state and never depends on features, ipc or bootstrap"
+    );
+}
+
+#[test]
+fn calendar_never_imports_settings() {
+    assert_eq!(
+        architecture::forbidden_imports_in("src/features/calendar", &["settings"]),
+        Vec::<String>::new(),
+        "calendar receives configured defaults at the IPC/CLI boundary rather than owning settings"
+    );
+}

@@ -392,7 +392,7 @@ async fn a_refresh_persists_the_list_the_server_actually_has() {
     let creds = Arc::new(super::account_support::MemoryCredentials::default());
     creds.save("p1", "pw").unwrap();
     let service = AccountService::new(repo.clone(), creds, HttpClient::new().unwrap());
-    let store = StoreState::new(Store::load(dir.path().to_path_buf()));
+    let store = StoreState::new(Store::new());
 
     service.refresh(&store).await.unwrap();
 

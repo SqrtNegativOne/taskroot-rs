@@ -9,7 +9,6 @@
 //! `cargo run --example e2e_caldav -- --user me --password ...`
 
 use std::error::Error;
-use std::path::{Path, PathBuf};
 
 use taskroot_lib::features::calendar::CalDavClient;
 use taskroot_lib::features::calendar::discovery;
@@ -60,13 +59,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let discovered = discovery::discover(&http, &args.server, &args.user, &args.password).await?;
     let client = CalDavClient::new(&http, &discovered.server_url, &args.user, &args.password)?;
 
-    let dir = data_dir();
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir)?;
-    }
-    std::fs::create_dir_all(&dir)?;
-
-    let mut store = Store::load(dir.clone());
+    let mut store = Store::new();
     store.calendars = discovered.calendars.clone();
     ops::full_load(&mut store, &client).await?;
     println!("loaded {} resources from Radicale", store.resources.len());
@@ -75,7 +68,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     exercise_event(&state, &client).await?;
     exercise_task(&state, &client).await?;
     preserve_apple_sort_order(&state, &client).await?;
-    restart_and_compare(&client, &dir, &discovered.calendars).await?;
+    restart_and_compare(&client, &discovered.calendars).await?;
     println!("E2E OK");
     Ok(())
 }
@@ -106,7 +99,7 @@ async fn exercise_event(state: &StoreState, client: &CalDavClient) -> Result<(),
         timezone: Some("Asia/Kolkata".to_string()),
     };
 
-    let event = ops::create_event(state, client, event).await?;
+    let event = ops::create_event(state, client, event, None).await?;
     let href = event
         .remote_id
         .as_deref()
@@ -124,6 +117,7 @@ async fn exercise_event(state: &StoreState, client: &CalDavClient) -> Result<(),
             EventPatch::StartTime("2026-12-01T15:30:00".parse()?),
             EventPatch::EndTime("2026-12-01T16:30:00".parse()?),
         ],
+        None,
     )
     .await?;
     let raw = fetch_one(client, &href).await?;
@@ -145,7 +139,7 @@ async fn exercise_event(state: &StoreState, client: &CalDavClient) -> Result<(),
 
 async fn exercise_task(state: &StoreState, client: &CalDavClient) -> Result<(), Box<dyn Error>> {
     let task_id = format!("e2e-{}", uuid::Uuid::new_v4());
-    let task = ops::create_task(state, client, e2e_task(&task_id)).await?;
+    let task = ops::create_task(state, client, e2e_task(&task_id), None).await?;
     let task_href = task
         .remote_id
         .as_deref()
@@ -163,6 +157,7 @@ async fn exercise_task(state: &StoreState, client: &CalDavClient) -> Result<(), 
             TaskPatch::Status(Some(AppTaskStatus::Done)),
             TaskPatch::Due(Some("2026-12-05".parse()?)),
         ],
+        None,
     )
     .await?;
     let raw = fetch_one(client, &task_href).await?;
@@ -213,6 +208,7 @@ async fn preserve_apple_sort_order(
         client,
         task.id.as_str(),
         &[TaskPatch::Title(format!("{original_title} (e2e)"))],
+        None,
     )
     .await?;
     let after = fetch_one(client, &href).await?;
@@ -230,6 +226,7 @@ async fn preserve_apple_sort_order(
         client,
         task.id.as_str(),
         &[TaskPatch::Title(original_title)],
+        None,
     )
     .await?;
     println!("X-APPLE-SORT-ORDER survives an app edit");
@@ -238,10 +235,9 @@ async fn preserve_apple_sort_order(
 
 async fn restart_and_compare(
     client: &CalDavClient,
-    dir: &Path,
     calendars: &[taskroot_lib::features::calendar::CalendarInfo],
 ) -> Result<(), Box<dyn Error>> {
-    let mut restarted = Store::load(dir.to_path_buf());
+    let mut restarted = Store::new();
     restarted.calendars = calendars.to_vec();
     ops::full_load(&mut restarted, client).await?;
 
@@ -294,11 +290,6 @@ async fn assert_absent(client: &CalDavClient, href: &str) -> Result<(), Box<dyn 
         Ok(_) => Err(format!("{href} still exists").into()),
         Err(_) => Ok(()),
     }
-}
-
-fn data_dir() -> PathBuf {
-    std::env::var_os("TASKROOT_DATA_DIR")
-        .map_or_else(|| PathBuf::from("target/e2e-data"), PathBuf::from)
 }
 
 fn parse_args() -> Result<Args, Box<dyn Error>> {

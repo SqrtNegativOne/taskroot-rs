@@ -1,17 +1,16 @@
-//! The in-memory resource store.
+//! The in-memory `CalDAV` resource store.
 //!
 //! Radicale is the source of truth; this map is the view every command reads and
 //! edits mutate before the resource is `PUT` back. Nothing is cached on disk: a
 //! startup or Refresh load fills the map from the server.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::error::AppError;
 use crate::features::calendar::caldav::model::{CalendarComponent, CalendarInfo};
 use crate::features::calendar::domain::{AppEvent, AppTask};
-use crate::settings::AppSettings;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
-use super::persist;
+use super::index::LookupIndex;
 
 #[derive(Debug, Clone)]
 pub enum ResourceItems {
@@ -46,33 +45,23 @@ impl Resource {
     }
 }
 
+#[derive(Default)]
 pub struct Store {
-    pub data_dir: PathBuf,
     pub resources: BTreeMap<String, Resource>,
     pub calendars: Vec<CalendarInfo>,
-    pub settings: AppSettings,
-    pub ui_state: serde_json::Map<String, serde_json::Value>,
-    /// Changes whenever the resource map changes. A load that fetched outside
-    /// the lock compares this before applying its snapshot, so it cannot
-    /// overwrite an edit that landed while it was waiting on the network.
+    index: LookupIndex,
+    /// Changes whenever the resource map or calendar list changes. A load that
+    /// fetched outside the lock compares this before applying its snapshot, so
+    /// it cannot overwrite an edit that landed while it was waiting on the
+    /// network.
     pub(crate) revision: u64,
 }
 
 impl Store {
-    /// Load settings and UI state; the resource map starts empty and is filled
-    /// from Radicale by the caller.
+    /// Create an empty store; the resource map is filled from `CalDAV` by the caller.
     #[must_use]
-    pub fn load(data_dir: PathBuf) -> Self {
-        let settings = persist::read_settings(&data_dir);
-        let ui_state = persist::read_ui_state(&data_dir);
-        Self {
-            data_dir,
-            resources: BTreeMap::new(),
-            calendars: Vec::new(),
-            settings,
-            ui_state,
-            revision: 0,
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// A monotonically changing marker for the current resource map.
@@ -88,6 +77,7 @@ impl Store {
     /// Drop every resource, recording the change for in-flight loads.
     pub fn clear_resources(&mut self) {
         self.resources.clear();
+        self.index.clear();
         self.bump_revision();
     }
 
@@ -99,12 +89,21 @@ impl Store {
 
     /// Drop every resource belonging to `collection`, recording the change for in-flight loads.
     pub fn remove_collection_resources(&mut self, collection: &str) {
-        let before = self.resources.len();
-        self.resources
-            .retain(|_, resource| resource.collection != collection);
-        if self.resources.len() != before {
-            self.bump_revision();
+        let removed_hrefs: Vec<String> = self
+            .resources
+            .iter()
+            .filter(|(_, resource)| resource.collection == collection)
+            .map(|(href, _)| href.clone())
+            .collect();
+        if removed_hrefs.is_empty() {
+            return;
         }
+        for href in removed_hrefs {
+            if let Some(removed) = self.resources.remove(&href) {
+                self.index.unindex(&href, &removed.items);
+            }
+        }
+        self.bump_revision();
     }
 
     /// Replace (or insert) one resource and re-parse its components.
@@ -120,60 +119,63 @@ impl Store {
         raw: &str,
     ) -> Result<(), AppError> {
         let items = parse_items(raw, href, collection)?;
-        self.resources.insert(
-            href.to_string(),
-            Resource {
-                href: href.to_string(),
-                collection: collection.to_string(),
-                etag: etag.map(str::to_string),
-                raw: raw.to_string(),
-                items,
-            },
-        );
-        self.bump_revision();
+        self.put_parsed_resource(Resource {
+            href: href.to_string(),
+            collection: collection.to_string(),
+            etag: etag.map(str::to_string),
+            raw: raw.to_string(),
+            items,
+        });
         Ok(())
     }
 
+    fn put_parsed_resource(&mut self, resource: Resource) {
+        let href = resource.href.clone();
+        if let Some(previous) = self.resources.remove(&href) {
+            self.index.unindex(&href, &previous.items);
+        }
+        self.index.index(&href, &resource.items);
+        self.resources.insert(href, resource);
+        self.bump_revision();
+    }
+
+    /// Insert a pre-built resource in tests while keeping secondary indexes in sync.
+    #[cfg(test)]
+    pub fn insert_resource(&mut self, resource: Resource) {
+        self.put_parsed_resource(resource);
+    }
+
     pub fn remove_resource(&mut self, href: &str) {
-        if self.resources.remove(href).is_some() {
+        if let Some(removed) = self.resources.remove(href) {
+            self.index.unindex(href, &removed.items);
             self.bump_revision();
         }
     }
 
     #[must_use]
     pub fn resource_for_event(&self, id: &str) -> Option<&Resource> {
-        self.resources.values().find(|resource| {
-            resource
-                .as_events()
-                .is_some_and(|events| events.iter().any(|event| event.id.as_str() == id))
-        })
+        self.resources.get(self.index.event_href(id)?)
     }
 
     #[must_use]
     pub fn resource_for_task(&self, id: &str) -> Option<&Resource> {
-        self.resources.values().find(|resource| {
-            resource
-                .as_tasks()
-                .is_some_and(|tasks| tasks.iter().any(|task| task.id.as_str() == id))
-        })
+        self.resources.get(self.index.task_href(id)?)
     }
 
     #[must_use]
     pub fn event(&self, id: &str) -> Option<&AppEvent> {
-        self.resources.values().find_map(|resource| {
-            resource
-                .as_events()
-                .and_then(|events| events.iter().find(|event| event.id.as_str() == id))
-        })
+        self.resource_for_event(id)?
+            .as_events()?
+            .iter()
+            .find(|event| event.id.as_str() == id)
     }
 
     #[must_use]
     pub fn task(&self, id: &str) -> Option<&AppTask> {
-        self.resources.values().find_map(|resource| {
-            resource
-                .as_tasks()
-                .and_then(|tasks| tasks.iter().find(|task| task.id.as_str() == id))
-        })
+        self.resource_for_task(id)?
+            .as_tasks()?
+            .iter()
+            .find(|task| task.id.as_str() == id)
     }
 
     #[must_use]
@@ -235,28 +237,20 @@ impl Store {
         &self,
         component: CalendarComponent,
         requested: Option<&str>,
+        configured_default: Option<&str>,
     ) -> Option<&CalendarInfo> {
         if let Some(requested) = requested {
-            let match_calendar = self
-                .calendars
-                .iter()
-                .find(|calendar| calendar.href == requested);
-            if let Some(calendar) = match_calendar {
+            if let Some(calendar) = self.calendar(requested) {
                 if calendar.writable && calendar.component == component {
                     return Some(calendar);
                 }
             }
         }
-        let configured = match component {
-            CalendarComponent::VEvent => &self.settings.default_event_list,
-            CalendarComponent::VTodo => &self.settings.default_task_list,
-        };
-        if !configured.is_empty() {
-            let configured_calendar = self.calendars.iter().find(|calendar| {
-                calendar.href == *configured && calendar.writable && calendar.component == component
-            });
-            if let Some(calendar) = configured_calendar {
-                return Some(calendar);
+        if let Some(configured) = configured_default.filter(|href| !href.is_empty()) {
+            if let Some(calendar) = self.calendar(configured) {
+                if calendar.writable && calendar.component == component {
+                    return Some(calendar);
+                }
             }
         }
         self.calendars
@@ -265,7 +259,11 @@ impl Store {
     }
 }
 
-pub(super) fn parse_items(raw: &str, href: &str, collection: &str) -> Result<ResourceItems, AppError> {
+pub(super) fn parse_items(
+    raw: &str,
+    href: &str,
+    collection: &str,
+) -> Result<ResourceItems, AppError> {
     if raw.contains("BEGIN:VTODO") && !raw.contains("BEGIN:VEVENT") {
         return Ok(ResourceItems::Tasks(
             crate::features::calendar::ics::read_task_resource(raw, href, collection)?,

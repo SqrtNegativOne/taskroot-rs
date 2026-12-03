@@ -8,6 +8,7 @@ use tauri_specta::Event;
 use crate::error::AppError;
 use crate::features::calendar::{account::ClientLease, StoreState};
 use crate::ipc_events::StoreUpdated;
+use crate::settings::SettingsState;
 
 pub(crate) use crate::features::calendar::app_calendar;
 
@@ -35,6 +36,14 @@ pub(crate) async fn client_for(app: &AppHandle) -> Result<ClientLease, AppError>
 pub(crate) fn store_state(app: &AppHandle) -> Result<State<'_, StoreState>, AppError> {
     app.try_state::<StoreState>()
         .ok_or_else(|| AppError::NotReady("The store is not initialized".to_string()))
+}
+
+/// # Errors
+///
+/// Returns [`AppError::NotReady`] when the settings state was never initialized.
+pub(crate) fn settings_state(app: &AppHandle) -> Result<State<'_, SettingsState>, AppError> {
+    app.try_state::<SettingsState>()
+        .ok_or_else(|| AppError::NotReady("Settings state is not initialized".to_string()))
 }
 
 /// Reload every collection, then tell the windows to re-query.

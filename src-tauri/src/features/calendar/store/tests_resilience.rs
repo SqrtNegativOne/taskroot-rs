@@ -29,8 +29,7 @@ fn calendar(href: &str, name: &str, component: CalendarComponent) -> CalendarInf
 }
 
 fn state_with_pairs() -> StoreState {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store.set_calendars(vec![
         calendar(EVENTS_A, "Events A", CalendarComponent::VEvent),
         calendar(EVENTS_B, "Events B", CalendarComponent::VEvent),
@@ -166,6 +165,7 @@ async fn move_rolls_back_destination_when_source_delete_fails() {
         &[TaskPatch::RemoteCollectionId(Some(CollectionId::from(
             TASKS_B,
         )))],
+        None,
     )
     .await
     .unwrap_err();
@@ -230,6 +230,7 @@ async fn move_retries_412_on_source_delete_and_commits_move() {
         &[EventPatch::RemoteCollectionId(Some(CollectionId::from(
             EVENTS_B,
         )))],
+        None,
     )
     .await
     .unwrap();

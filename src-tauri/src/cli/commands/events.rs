@@ -68,7 +68,14 @@ pub async fn add_event(args: &EventAddArgs) -> Result<(), AppError> {
         event.remote_collection_id = Some(CollectionId(href));
     }
 
-    let created = ops::create_event(&session.store, &session.client, event).await?;
+    let default_list = crate::settings::persist::read_settings(&session.dir).default_event_list;
+    let created = ops::create_event(
+        &session.store,
+        &session.client,
+        event,
+        Some(default_list.as_str()),
+    )
+    .await?;
     print_json(&created)
 }
 

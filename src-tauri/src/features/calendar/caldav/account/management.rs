@@ -12,7 +12,7 @@ impl AccountService {
         let _guard = self.gate.write().await;
         let mut registry = self.repository.read()?;
         registry.active_id = None;
-        let mut store = store.lock().await;
+        let mut store = store.write_guard().await;
         self.repository.write(&registry)?;
         clear(&mut store);
         Ok(())
@@ -32,7 +32,7 @@ impl AccountService {
         if active {
             registry.active_id = None;
         }
-        let mut store = store.lock().await;
+        let mut store = store.write_guard().await;
         if let Err(error) = self.repository.write(&registry) {
             self.restore_password(id, previous.as_deref());
             return Err(error);

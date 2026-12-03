@@ -13,9 +13,9 @@ The CalDAV-backed task and event domain. Base feature: imports no other feature,
 - `ics/` — `ical-rs` CST-backed lossless `.ics` reader/writer; see
   [CalDAV](../../../../docs/caldav.md) and
   [iCalendar mapping](../../../../docs/icalendar-mapping.md).
-- `store/` — in-memory resource map (`model.rs`), recursive query engine
-  (`query/`), settings/UI-state JSON (`persist.rs`) and read-modify-write ops
-  (`ops/`).
+- `store/` — in-memory resource map with `id -> href` lookup indexes
+  (`model.rs`), `RwLock`-backed `StoreState` (`state.rs`), recursive query
+  engine (`query/`) and read-modify-write ops (`ops/`).
 - `session.rs` — the headless `Session` used by the CLI.
 - `occurrences.rs` & `event_query.rs` — recurrence expansion into
   `EventInstance`, and filtered projection that expands matching rows while
@@ -50,8 +50,9 @@ The CalDAV-backed task and event domain. Base feature: imports no other feature,
   (2 s delay); Refresh does not retry.
 - `store/ops/` owns conditional writes, writability preflight and scoped
   recurring mutations. Every CalDAV write runs without holding the `StoreState`
-  mutex (snapshot and validate under the lock → run network I/O unlocked →
-  re-acquire and apply under `Store::revision()` / `ETag` guards). See
+  read-write lock (snapshot and validate under a read lock → run network I/O
+  unlocked → re-acquire a write lock and apply under `Store::revision()` /
+  `ETag` guards). See
   [CalDAV](../../../../docs/caldav.md),
   [known limitations](../../../../docs/known-limitations.md) and
   [settings](../../../../docs/settings.md).

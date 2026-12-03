@@ -27,8 +27,7 @@ const TASK_COLLECTION: &str = "/cal/tasks/";
 const EVENT_COLLECTION: &str = "/cal/events/";
 
 fn state_with_calendars() -> Arc<StoreState> {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::load(dir.path().to_path_buf());
+    let mut store = Store::new();
     store.calendars = vec![
         CalendarInfo {
             href: TASK_COLLECTION.to_string(),
@@ -227,6 +226,7 @@ async fn task_412_conflict_merges_only_patched_fields_onto_refetched_resource() 
         &client,
         "t1",
         &[TaskPatch::Title("Pay October rent".to_string())],
+        None,
     )
     .await
     .unwrap();
@@ -317,6 +317,7 @@ async fn event_412_conflict_merges_only_patched_fields_onto_refetched_resource()
         &client,
         "e1",
         &[EventPatch::Title("Daily Standup".to_string())],
+        None,
     )
     .await
     .unwrap();
@@ -396,13 +397,13 @@ async fn spawn_stalling_server(
 }
 
 async fn assert_store_readable_while_in_flight(state: &StoreState) {
-    let settings = tokio::time::timeout(
+    let count = tokio::time::timeout(
         Duration::from_millis(250),
-        state.read(|store| store.settings.clone()),
+        state.read(|store| store.calendars.len()),
     )
     .await
     .expect("store lock must not be held during network I/O");
-    assert_eq!(settings.clock_style, crate::settings::ClockStyle::Flowtime);
+    assert_eq!(count, 2);
 }
 
 #[tokio::test]
@@ -414,7 +415,8 @@ async fn writes_do_not_hold_store_lock_across_network_io() {
         let state_bg = Arc::clone(&state);
         let mut task = sample_task();
         task.id = TaskId::from("new-task");
-        let handle = tokio::spawn(async move { ops::create_task(&state_bg, &client, task).await });
+        let handle =
+            tokio::spawn(async move { ops::create_task(&state_bg, &client, task, None).await });
 
         entered.await.unwrap();
         assert_store_readable_while_in_flight(&state).await;
@@ -434,7 +436,14 @@ async fn writes_do_not_hold_store_lock_across_network_io() {
             .unwrap();
         let state_bg = Arc::clone(&state);
         let handle = tokio::spawn(async move {
-            ops::update_task(&state_bg, &client, "t1", &[TaskPatch::Title("New".into())]).await
+            ops::update_task(
+                &state_bg,
+                &client,
+                "t1",
+                &[TaskPatch::Title("New".into())],
+                None,
+            )
+            .await
         });
 
         entered.await.unwrap();
@@ -492,6 +501,7 @@ async fn writes_do_not_hold_store_lock_across_network_io() {
                 &client,
                 "e1",
                 &[EventPatch::Title("Updated".into())],
+                None,
             )
             .await
         });
@@ -530,6 +540,7 @@ async fn in_flight_write_does_not_clobber_newer_etag_in_store() {
             &client,
             "t1",
             &[TaskPatch::Title("Stale V2".into())],
+            None,
         )
         .await
     });
@@ -578,6 +589,7 @@ async fn committed_write_supersedes_concurrent_load_with_older_etag() {
             &client,
             "t1",
             &[TaskPatch::Title("Committed New".into())],
+            None,
         )
         .await
     });
