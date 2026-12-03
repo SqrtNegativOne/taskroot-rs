@@ -346,7 +346,11 @@ describe('PlanScreen date-grid task drag and drop', () => {
         await fireEvent.click(circle);
 
         await waitFor(() => {
-            expect(tauri.invoke).toHaveBeenCalledWith('toggle_task', { id: 't-start' }, undefined);
+            expect(tauri.invoke).toHaveBeenCalledWith(
+                'update_task',
+                { id: 't-start', patches: [{ field: 'status', value: 'done' }] },
+                undefined,
+            );
         });
         expect(container.querySelector('.inspector-pane')?.getAttribute('aria-hidden')).toBe('true');
 

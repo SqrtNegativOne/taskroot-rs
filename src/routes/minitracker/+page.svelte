@@ -1,10 +1,10 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { getCurrentWindow, LogicalPosition } from '@tauri-apps/api/window';
+    import type { AppTask } from '../../lib/domain';
     import { store } from '../../lib/store.svelte';
     import { commands, safeInvoke, useAutoQuery } from '../../lib/safeInvoke.svelte';
     import { persistState, persistedKeys } from '../../lib/persisted.svelte';
-    import { allTasks as allTasksQueryArgs } from '../../lib/queries';
     import { reloadTaskListState, taskListQueryArgs } from '../../lib/taskList.svelte';
     import { stopwatchState, splitTime } from '../../screens/do/stopwatch/engine.svelte';
     import TaskMenu from './TaskMenu.svelte';
@@ -31,8 +31,6 @@
         stopped: 'var(--fg-muted)',
     } as const;
 
-    const breakDivisor = $derived(store.settings?.flowtime_break_divisor ?? 5);
-    const pauseMinutes = $derived(store.settings?.pause_minutes ?? 10);
     let isDimmed = $state(false);
     let baseAlpha = $derived(
         store.settings?.tracker_opacity !== undefined ? store.settings.tracker_opacity / 100 : 0.85,
@@ -59,8 +57,6 @@
 
     const actions = createMinitrackerActions({
         closeMenu: () => controller.closeMenu(),
-        getPauseMinutes: () => pauseMinutes,
-        getBreakDivisor: () => breakDivisor,
         toggleDimmed: () => {
             isDimmed = !isDimmed;
         },
@@ -87,13 +83,18 @@
         adjustOpacity(event.deltaY < 0 ? 0.05 : -0.05);
     }
 
-    let allTasksQuery = useAutoQuery(commands.queryTasks, allTasksQueryArgs);
-    let allTasks = $derived(allTasksQuery.data ?? []);
-
     let listQuery = useAutoQuery(commands.queryTasks, () => taskListQueryArgs(), { debounceMs: 150 });
     let tasks = $derived(listQuery.data ?? []);
 
-    let activeTask = $derived(allTasks.find((task) => task.id === stopwatchState.taskId));
+    let activeTask = $derived.by<AppTask | undefined>(() => {
+        const id = stopwatchState.taskId;
+        if (id === undefined || stopwatchState.labelSource !== 'task') return undefined;
+        const fromList = tasks.find((task) => task.id === id);
+        if (fromList !== undefined) return fromList;
+        const title = stopwatchState.taskTitle ?? stopwatchState.label;
+        if (title === undefined) return undefined;
+        return { id, title, status: 'todo' };
+    });
     let timeParts = $derived(splitTime(stopwatchState.currentMs));
     let timeText = $derived(stopwatchState.isBreak ? timeParts.sec : timeParts.m);
     let textColor = $derived(PHASE_COLORS[stopwatchState.phase]);
@@ -105,7 +106,7 @@
     let barLabel = $derived(
         hasCustomLabel
             ? (customLabel ?? '')
-            : (activeTask?.title ?? stopwatchState.label ?? 'select task'),
+            : (stopwatchState.taskTitle ?? activeTask?.title ?? stopwatchState.label ?? 'select task'),
     );
 
     const barTitle = $derived(
@@ -216,7 +217,7 @@
             {activeTask}
             customLabel={hasCustomLabel ? customLabel : undefined}
             onSelect={(taskId) => void actions.selectTask(tasks, taskId)}
-            onStop={() => void actions.stopWorking(activeTask)}
+            onStop={() => void actions.stopWorking()}
             onSetCustom={(label) => void actions.setCustomLabel(label)}
             onToggleDone={(task) => void actions.toggleDone(task)}
             onAddTask={(title) => void actions.addAndTrackTask(title)}

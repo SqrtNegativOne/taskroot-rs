@@ -1,11 +1,11 @@
 <script lang="ts">
-    import { stopwatchDisplay, type StopwatchState } from './engine.svelte';
+    import { stopwatchDisplay, type StopwatchController } from './engine.svelte';
     import { useNow } from '../../../lib/useNow.svelte';
 
     const NOW_INTERVAL_MS = 250;
 
     let { engine, onToggle }: {
-        engine: StopwatchState;
+        engine: StopwatchController;
         onToggle: () => void;
     } = $props();
 

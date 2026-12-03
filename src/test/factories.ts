@@ -76,6 +76,7 @@ export function makeInstance(overrides: InstanceOverrides = {}): EventInstance {
         occurrenceStart,
         title: 'Event',
         recurring: false,
+        isFrequent: false,
         status: 'confirmed',
         ...rest,
         timing,

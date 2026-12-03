@@ -59,6 +59,7 @@ pub(crate) async fn load_all(app: &AppHandle) -> Result<(), AppError> {
     let state = store_state(app)?;
     super::accounts::service(app)?.refresh(&state).await?;
 
+    super::stopwatch::emit_hydrated_snapshot(app).await;
     let _ = StoreUpdated.emit(app);
     Ok(())
 }

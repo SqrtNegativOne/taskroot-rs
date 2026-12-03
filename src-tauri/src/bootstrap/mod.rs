@@ -2,9 +2,11 @@
 
 use tauri::Manager;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
+use tauri_specta::Event;
 
 use crate::features::{calendar, reminders, stopwatch};
 use crate::ipc;
+use crate::ipc_events::StopwatchUpdated;
 use crate::platform;
 use crate::settings::SettingsState;
 
@@ -84,6 +86,11 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let data_dir = platform::app_data_dir(&handle)?;
     app.manage(stopwatch::StopwatchManager::load(&data_dir));
+    app.manage(stopwatch::BreakExpiryTimer::new(std::sync::Arc::new(
+        |app, state| {
+            let _ = StopwatchUpdated(state).emit(app);
+        },
+    )));
     handle.manage(calendar::account::AccountService::new(
         std::sync::Arc::new(calendar::account::JsonAccountRepository::new(
             data_dir.clone(),

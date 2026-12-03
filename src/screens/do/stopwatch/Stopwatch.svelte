@@ -2,33 +2,19 @@
     import { stopwatchState } from './engine.svelte';
     import StopwatchDisplay from './StopwatchDisplay.svelte';
     import ActiveTaskDisplay from './ActiveTaskDisplay.svelte';
-    import { store } from '../../../lib/store.svelte';
     import './stopwatch.css';
 
-    import { commands, useTauriQuery } from '../../../lib/safeInvoke.svelte';
-    import { allTasks as allTasksQueryArgs } from '../../../lib/queries';
-
-    const pauseMinutes = $derived(store.settings?.pause_minutes ?? 10);
-
-    let allTasksQuery = useTauriQuery(commands.queryTasks);
-    let allTasks = $derived(allTasksQuery.data ?? []);
-
-    $effect(() => {
-        if (!store.loaded) return;
-        void allTasksQuery.execute(...allTasksQueryArgs());
+    let activeTask = $derived.by(() => {
+        if (stopwatchState.labelSource !== 'task') return undefined;
+        const title = stopwatchState.taskTitle ?? stopwatchState.label;
+        return title !== undefined ? { title } : undefined;
     });
-
-    let activeTask = $derived(
-        stopwatchState.labelSource === 'task'
-            ? allTasks.find((task) => task.id === stopwatchState.taskId)
-            : undefined,
-    );
 
     // P toggles the timed pause; arrow keys resize an active pause by a minute.
     function handlePauseKey(e: KeyboardEvent): boolean {
         if (e.code === "KeyP") {
             e.preventDefault();
-            void stopwatchState.togglePause(pauseMinutes);
+            void stopwatchState.togglePause();
             return true;
         }
         if (!stopwatchState.isPaused) return false;
@@ -64,7 +50,6 @@
             void stopwatchState.reset();
         }
     }
-
 </script>
 
 <svelte:window onkeydown={handleKeydown} />

@@ -22,12 +22,6 @@ export const commands = {
 	/**
 	 *  # Errors
 	 * 
-	 *  Returns an error when the task is missing or the `CalDAV` write fails.
-	 */
-	toggleTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_task", { id }, options),
-	/**
-	 *  # Errors
-	 * 
 	 *  Returns an error when the `CalDAV` delete fails.
 	 */
 	deleteTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_task", { id }, options),
@@ -175,31 +169,23 @@ export const commands = {
 	 */
 	toggleStopwatch: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_stopwatch", undefined, options),
 	/**
-	 *  Start a break from the work done so far, or cancel an active break.
+	 *  Start a break from the work done so far (using `flowtime_break_divisor`
+	 *  from `SettingsState`), or cancel an active break.
 	 * 
 	 *  # Errors
 	 * 
 	 *  Returns [`AppError::InvalidInput`] when the session is too short or its break
 	 *  already finished.
 	 */
-	toggleBreak: (breakDivisor: number, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_break", { breakDivisor }, options),
+	toggleBreak: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_break", undefined, options),
 	/**
-	 *  Move a finished break countdown to the terminal `Stopped` state.
+	 *  Toggle a timed pause using `pause_minutes` from `SettingsState`.
 	 * 
 	 *  # Errors
 	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
-	completeBreak: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("complete_break", undefined, options),
-	/**
-	 *  Toggle a timed pause. An active or expired pause is cleared; otherwise the
-	 *  timer is paused for `pause_minutes`.
-	 * 
-	 *  # Errors
-	 * 
-	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
-	 */
-	togglePause: (pauseMinutes: number, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_pause", { pauseMinutes }, options),
+	togglePause: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_pause", undefined, options),
 	/**
 	 *  Extend (`delta_minutes > 0`) or shrink an active timed pause by whole minutes. A
 	 *  pause reduced to zero or below unpauses.
@@ -227,6 +213,22 @@ export const commands = {
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	setStopwatchTask: (taskId: string | null, label: string | null, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("set_stopwatch_task", { taskId, label }, options),
+	/**
+	 *  Atomically focus `task_id` and start work if paused or stopped.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
+	 */
+	startFocusTask: (taskId: string, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("start_focus_task", { taskId }, options),
+	/**
+	 *  Atomically pause any running work (clearing timed pauses) and clear focus.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
+	 */
+	stopFocus: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("stop_focus", undefined, options),
 	/**
 	 *  # Errors
 	 * 
@@ -544,6 +546,8 @@ export type EventInstance = {
 	timing: EventTiming,
 	/**  True when this instance came from a recurrence rule. */
 	recurring: boolean,
+	/**  True when the recurrence rule repeats at least weekly (`SECONDLY`..`WEEKLY`). */
+	isFrequent: boolean,
 	/**
 	 *  The rule of the series this occurrence belongs to (the master's rule
 	 *  for a moved exception); `None` for a one-off event.
@@ -676,6 +680,8 @@ export type StopwatchState = {
 	 *  own status is independent and never stored in iCalendar.
 	 */
 	taskId: string | null,
+	/**  Live title of `task_id` resolved from the calendar store when available. */
+	taskTitle: string | null,
 	/**  Free-text label shown in the mini tracker and recorded in history. */
 	label: string | null,
 	labelSource: StopwatchLabelSource,

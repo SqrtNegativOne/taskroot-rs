@@ -59,6 +59,8 @@ pub struct StopwatchState {
     /// Local focus pointer: the task the user is tracking, if any. The task's
     /// own status is independent and never stored in iCalendar.
     pub task_id: Option<String>,
+    /// Live title of `task_id` resolved from the calendar store when available.
+    pub task_title: Option<String>,
     /// Free-text label shown in the mini tracker and recorded in history.
     pub label: Option<String>,
     pub label_source: StopwatchLabelSource,
@@ -345,6 +347,29 @@ impl StopwatchState {
         now: u64,
     ) -> Vec<StopwatchHistoryEntry> {
         self.apply_focus(task_id, label, StopwatchLabelSource::Task, now)
+    }
+
+    /// Point the stopwatch at a task and start work if paused or stopped.
+    pub fn start_focus_task(
+        &mut self,
+        task_id: String,
+        label: Option<String>,
+        now: u64,
+    ) -> Vec<StopwatchHistoryEntry> {
+        let mut entries = self.set_task(Some(task_id), label, now);
+        if matches!(self.phase, StopwatchPhase::Paused | StopwatchPhase::Stopped) {
+            if let Ok(started) = self.toggle_work(now) {
+                entries.extend(started);
+            }
+        }
+        entries
+    }
+
+    /// Flush running work (pausing if running) and clear the task focus pointer.
+    pub fn stop_focus(&mut self, now: u64) -> Vec<StopwatchHistoryEntry> {
+        let mut entries = self.flush_running_work(now);
+        entries.extend(self.set_task(None, None, now));
+        entries
     }
 
     fn apply_focus(

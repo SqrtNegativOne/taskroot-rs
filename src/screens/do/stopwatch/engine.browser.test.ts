@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
-import type { StopwatchState as StopwatchSnapshot } from '../../../lib/domain';
+import type { StopwatchState } from '../../../lib/domain';
 const SCREEN_EFFECT = 'screen-effect';
 import { mockTauriInvoke } from '../../../test/tauriMock';
 import {
-    StopwatchState,
+    StopwatchController,
     stopwatchDisplay,
     stopwatchState,
     type StopwatchDisplaySource,
@@ -38,16 +38,16 @@ vi.mock('../../../lib/useNow.svelte', () => ({
 const tauri = mockTauriInvoke();
 const playedSounds: string[] = [];
 
-function snapshot(overrides: Partial<StopwatchSnapshot> = {}): StopwatchSnapshot {
+function snapshot(overrides: Partial<StopwatchState> = {}): StopwatchState {
     return {
         phase: 'paused', workElapsed: 0, workRunningSince: null,
         breakDuration: 0, breakStartedAt: null, pausedUntil: null,
-        taskId: null, label: null, labelSource: 'unset',
+        taskId: null, taskTitle: null, label: null, labelSource: 'unset',
         ...overrides,
     };
 }
 
-function apply(overrides: Partial<StopwatchSnapshot>): void {
+function apply(overrides: Partial<StopwatchState>): void {
     flushSync(() => { stopwatchState.updateFromPayload(snapshot(overrides)); });
 }
 
@@ -241,29 +241,54 @@ describe('stopwatch feedback', () => {
 });
 
 describe('stopwatch task selection', () => {
-    it('does not start the clock when selecting the task fails', async () => {
+    it('leaves the clock paused and plays error sound when start_focus_task fails', async () => {
         apply({ phase: 'paused' });
-        tauri.stubCommand('set_stopwatch_task', () => Promise.reject(new Error('unavailable')));
+        tauri.stubCommand('start_focus_task', () => Promise.reject(new Error('unavailable')));
 
         await stopwatchState.startTask({ id: 'proposal', title: 'Write proposal' });
 
+        expect(tauri.invoke).toHaveBeenCalledWith('start_focus_task', { taskId: 'proposal' }, undefined);
         expect(tauri.invoke).not.toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
         expect(stopwatchState.phase).toBe('paused');
+        expect(playedSounds).toEqual(['/sounds/windows-xp-error.mp3']);
     });
 
-    it('starts the clock once the task is selected', async () => {
+    it('starts the clock atomically with a single start_focus_task IPC call', async () => {
         apply({ phase: 'paused' });
-        tauri.stubCommandValue('set_stopwatch_task', snapshot({
-            taskId: 'proposal', label: 'Write proposal', labelSource: 'task',
-        }));
-        tauri.stubCommandValue('toggle_stopwatch', snapshot({
-            phase: 'running', workRunningSince: runtime.now,
+        tauri.stubCommandValue('start_focus_task', snapshot({
+            phase: 'running',
+            workRunningSince: runtime.now,
+            taskId: 'proposal',
+            taskTitle: 'Write proposal',
+            label: 'Write proposal',
+            labelSource: 'task',
         }));
 
         await stopwatchState.startTask({ id: 'proposal', title: 'Write proposal' });
 
-        expect(tauri.invoke).toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
+        expect(tauri.invoke).toHaveBeenCalledWith('start_focus_task', { taskId: 'proposal' }, undefined);
+        expect(tauri.invoke).not.toHaveBeenCalledWith('set_stopwatch_task', expect.anything(), undefined);
+        expect(tauri.invoke).not.toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
         expect(stopwatchState.phase).toBe('running');
+        expect(stopwatchState.taskTitle).toBe('Write proposal');
+    });
+
+    it('stops focus atomically with a single stop_focus IPC call', async () => {
+        apply({
+            phase: 'running',
+            workRunningSince: runtime.now,
+            taskId: 'proposal',
+            taskTitle: 'Write proposal',
+            labelSource: 'task',
+        });
+        tauri.stubCommandValue('stop_focus', snapshot({ phase: 'paused' }));
+
+        await stopwatchState.stopFocus();
+
+        expect(tauri.invoke).toHaveBeenCalledWith('stop_focus', undefined, undefined);
+        expect(stopwatchState.phase).toBe('paused');
+        expect(stopwatchState.taskId).toBeUndefined();
+        expect(stopwatchState.taskTitle).toBeUndefined();
     });
 });
 
@@ -273,7 +298,7 @@ describe('stopwatch engine lifecycle', () => {
         runtime.listen.mockImplementationOnce(() => deferred.promise);
         const unlisten = vi.fn();
 
-        const engine = new StopwatchState();
+        const engine = new StopwatchController();
         await vi.waitFor(() => { expect(runtime.listen).toHaveBeenCalled(); });
         engine.dispose();
         deferred.resolve(unlisten);

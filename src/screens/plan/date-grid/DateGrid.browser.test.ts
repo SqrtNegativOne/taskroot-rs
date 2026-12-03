@@ -44,10 +44,10 @@ describe('DateGrid visibility filters', () => {
         tauri.stubCommandValue('query_event_instances', [
             makeInstance({ id: 'all-day', title: 'One-off all day', timing: { kind: 'allDay', startDate, endDateExclusive } }),
             makeInstance({ id: 'timed', title: 'One-off timed', timing }),
-            makeInstance({ id: 'repeat', title: 'Recurring timed', recurring: true, rrule: 'RRULE:FREQ=DAILY', timing }),
-            makeInstance({ id: 'exception', title: 'Moved exception', recurring: true, rrule: 'RRULE:FREQ=WEEKLY', timing }),
-            makeInstance({ id: 'span', title: 'Recurring span', recurring: true, rrule: 'RRULE:FREQ=WEEKLY', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 3)) } }),
-            makeInstance({ id: 'yearly', title: 'Yearly event', recurring: true, rrule: 'RRULE:FREQ=YEARLY', timing }),
+            makeInstance({ id: 'repeat', title: 'Recurring timed', recurring: true, isFrequent: true, rrule: 'RRULE:FREQ=DAILY', timing }),
+            makeInstance({ id: 'exception', title: 'Moved exception', recurring: true, isFrequent: true, rrule: 'RRULE:FREQ=WEEKLY', timing }),
+            makeInstance({ id: 'span', title: 'Recurring span', recurring: true, isFrequent: true, rrule: 'RRULE:FREQ=WEEKLY', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 3)) } }),
+            makeInstance({ id: 'yearly', title: 'Yearly event', recurring: true, isFrequent: false, rrule: 'RRULE:FREQ=YEARLY', timing }),
         ]);
     });
 

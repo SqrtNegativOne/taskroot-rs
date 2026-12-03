@@ -223,7 +223,11 @@ describe('WrapScreen & navigation visibility', () => {
 
         await fireEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]!);
         await waitFor(() => {
-            expect(tauri.invoke).toHaveBeenCalledWith('toggle_task', { id: 'next-yest' }, undefined);
+            expect(tauri.invoke).toHaveBeenCalledWith(
+                'update_task',
+                { id: 'next-yest', patches: [{ field: 'status', value: 'done' }] },
+                undefined,
+            );
         });
 
         const newTaskInput = screen.getByLabelText('New task for tomorrow');

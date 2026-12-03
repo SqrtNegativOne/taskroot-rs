@@ -2,6 +2,7 @@
 //! [`EventInstance`]s. [`EventTiming::from_event`] owns timestamp normalization;
 //! this module preserves full exception/rule context separately from selection.
 
+use crate::features::calendar::domain::event_timing::is_frequent_rrule;
 use crate::features::calendar::domain::timing::{get_all_day_occurrences, get_occurrences};
 use crate::features::calendar::domain::{
     AppEvent, CalendarDateTime, EventId, EventInstance, EventStatus, EventTiming, DTO_DATE,
@@ -105,6 +106,7 @@ fn push_override(
     if instance.rrule.is_none() {
         instance.rrule = series_rules.get(&master).cloned();
     }
+    instance.is_frequent = is_frequent_rrule(instance.rrule.as_deref());
     instances.push(instance);
 }
 
@@ -211,6 +213,7 @@ fn build_instance(
         description: event.description.clone(),
         timing,
         recurring,
+        is_frequent: is_frequent_rrule(event.rrule.as_deref()),
         rrule: event.rrule.clone(),
         calendar_id: event.remote_collection_id.clone(),
         color: event.color.clone(),

@@ -503,3 +503,37 @@ fn history_cache_rolls_back_when_disk_write_fails() {
     // In-memory cache must stay aligned with what actually persisted.
     assert_eq!(manager.history().unwrap().len(), 1);
 }
+
+#[test]
+fn start_focus_task_and_stop_focus_perform_atomic_transitions() {
+    let mut state = StopwatchState::default();
+
+    let start_entries = state.start_focus_task("t1".into(), Some("Task 1".into()), minutes(1));
+    assert!(start_entries.is_empty());
+    assert_eq!(state.phase, StopwatchPhase::Running);
+    assert_eq!(state.task_id.as_deref(), Some("t1"));
+    assert_eq!(state.label.as_deref(), Some("Task 1"));
+    assert_eq!(state.label_source, StopwatchLabelSource::Task);
+    assert_eq!(state.work_running_since, Some(minutes(1)));
+
+    // Switching focus while running closes the previous task's segment and keeps running.
+    let switch_entries = state.start_focus_task("t2".into(), Some("Task 2".into()), minutes(4));
+    assert_eq!(switch_entries.len(), 1);
+    assert_eq!(switch_entries[0].task_id.as_deref(), Some("t1"));
+    assert_eq!(switch_entries[0].duration_ms, minutes(3));
+    assert_eq!(state.phase, StopwatchPhase::Running);
+    assert_eq!(state.task_id.as_deref(), Some("t2"));
+
+    // stop_focus flushes running work, clears any timed pause, pauses clock, and clears focus.
+    let pause_entries = state.toggle_pause(minutes(6), 10);
+    assert_eq!(pause_entries.len(), 1);
+    assert!(state.paused_until.is_some());
+
+    let stop_entries = state.stop_focus(minutes(7));
+    assert!(stop_entries.is_empty());
+    assert_eq!(state.phase, StopwatchPhase::Paused);
+    assert_eq!(state.paused_until, None);
+    assert_eq!(state.task_id, None);
+    assert_eq!(state.label, None);
+    assert_eq!(state.label_source, StopwatchLabelSource::Unset);
+}

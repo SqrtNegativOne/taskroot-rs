@@ -4,7 +4,7 @@ use crate::error::AppError;
 use crate::features::calendar::CalendarComponent;
 use crate::features::calendar::{
     ops, query_event_instances, AppEvent, CollectionId, EventId, EventScope, EventStatus,
-    FilterGroup, Store,
+    FilterGroup,
 };
 
 use super::super::output::{plus_days, print_json, today};
@@ -18,19 +18,24 @@ use super::{require_component, resolve_list};
 pub async fn list_events(args: &ListEventsArgs) -> Result<(), AppError> {
     let session = open().await?;
     let search = args.search.as_deref().unwrap_or_default();
-    let events = session.store.read(Store::events).await;
     let start = args.start.as_deref().map_or_else(today, ToString::to_string);
     let end = args
         .end
         .as_deref()
         .map_or_else(|| plus_days(14), ToString::to_string);
-    print_json(&query_event_instances(
-        &events,
-        &FilterGroup::default(),
-        &[],
-        search,
-        Some((&start, &end)),
-    ))
+    let instances = session
+        .store
+        .read(|store| {
+            query_event_instances(
+                store,
+                &FilterGroup::default(),
+                &[],
+                search,
+                Some((&start, &end)),
+            )
+        })
+        .await;
+    print_json(&instances)
 }
 
 /// # Errors

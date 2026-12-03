@@ -4,7 +4,7 @@
     import { DateGridView, DAYS_IN_WEEK } from './constants';
     import CalendarHeader from './CalendarHeader.svelte';
     import DayCell from './DayCell.svelte';
-    import type { AppCalendar, EventInstance, AppEventFilter, FilterGroup, TaskDateInstance } from '../../../lib/domain';
+    import type { AppCalendar, AppTaskStatus, EventInstance, AppEventFilter, FilterGroup, TaskDateInstance } from '../../../lib/domain';
     import { calendarsForComponent, emptyFilterGroup, isEventFilterGroup, instanceOccursOnDay, isEventReadOnly, taskDateOccursOnDay } from '../../../lib/domain';
     import { resolveEventColor } from '../../../lib/eventColor';
     import { eventColorVars } from '../../../lib/themes/eventTheme.svelte';
@@ -178,7 +178,13 @@
         if (onToggleTask) {
             onToggleTask(taskId);
         } else {
-            void store.mutate('Failed to update task', () => commands.toggleTask(taskId));
+            const currentStatus =
+                taskMarkers.find((marker) => marker.taskId === taskId)?.status ??
+                events.find((event) => event.taskId === taskId)?.taskStatus;
+            const nextStatus: AppTaskStatus = currentStatus === 'done' ? 'todo' : 'done';
+            void store.mutate('Failed to update task', () =>
+                commands.updateTask(taskId, [{ field: 'status', value: nextStatus }]),
+            );
         }
     }
 </script>

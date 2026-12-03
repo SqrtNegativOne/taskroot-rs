@@ -12,8 +12,9 @@ async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
     else {
         return;
     };
+    crate::features::stopwatch::reschedule_break_expiry(app).await;
     let _ = StopwatchUpdated(transition.state).emit(app);
-    super::stopwatch::credit_time_spent(app, transition.entries).await;
+    super::stopwatch::credit_time_spent(app, &transition.entries).await;
 }
 
 /// # Errors
@@ -48,35 +49,8 @@ pub async fn update_task(
     ops::update_task(&state, &client, &id, &patches, default_list.as_deref()).await?;
     if completed {
         clear_focus(&app, &id).await;
-    }
-    let _ = StoreUpdated.emit(&app);
-    Ok(())
-}
-
-/// # Errors
-///
-/// Returns an error when the task is missing or the `CalDAV` write fails.
-#[tauri::command]
-#[specta::specta]
-pub async fn toggle_task(app: tauri::AppHandle, id: String) -> Result<(), AppError> {
-    let client = client_for(&app).await?;
-    let state = store_state(&app)?;
-    let current_status = state
-        .read(|store| store.task(&id).map(|task| task.status.clone()))
-        .await
-        .ok_or_else(|| AppError::NotFound(format!("task {id}")))?;
-
-    let new_status = if current_status == Some(domain::AppTaskStatus::Done) {
-        domain::AppTaskStatus::Todo
     } else {
-        domain::AppTaskStatus::Done
-    };
-    let completed = new_status == domain::AppTaskStatus::Done;
-    let patches = [domain::TaskPatch::Status(Some(new_status))];
-
-    ops::update_task(&state, &client, &id, &patches, None).await?;
-    if completed {
-        clear_focus(&app, &id).await;
+        super::stopwatch::emit_if_focused_task(&app, &id).await;
     }
     let _ = StoreUpdated.emit(&app);
     Ok(())

@@ -80,6 +80,8 @@ pub struct EventInstance {
     pub timing: EventTiming,
     /// True when this instance came from a recurrence rule.
     pub recurring: bool,
+    /// True when the recurrence rule repeats at least weekly (`SECONDLY`..`WEEKLY`).
+    pub is_frequent: bool,
     /// The rule of the series this occurrence belongs to (the master's rule
     /// for a moved exception); `None` for a one-off event.
     #[specta(optional)]
@@ -93,6 +95,31 @@ pub struct EventInstance {
     pub task_id: Option<TaskId>,
     #[specta(optional)]
     pub task_status: Option<AppTaskStatus>,
+}
+
+/// True when an `RRULE` repeats at least as often as once a week
+/// (`SECONDLY`, `MINUTELY`, `HOURLY`, `DAILY`, or `WEEKLY`).
+#[must_use]
+pub fn is_frequent_rrule(rrule: Option<&str>) -> bool {
+    let Some(raw) = rrule else {
+        return false;
+    };
+    let trimmed = raw.trim();
+    let body = trimmed
+        .get(..6)
+        .filter(|prefix| prefix.eq_ignore_ascii_case("RRULE:"))
+        .and_then(|_| trimmed.get(6..))
+        .unwrap_or(trimmed);
+    body.split(';').any(|part| {
+        let Some((key, value)) = part.trim().split_once('=') else {
+            return false;
+        };
+        key.trim().eq_ignore_ascii_case("FREQ")
+            && matches!(
+                value.trim().to_ascii_uppercase().as_str(),
+                "SECONDLY" | "MINUTELY" | "HOURLY" | "DAILY" | "WEEKLY"
+            )
+    })
 }
 
 #[cfg(test)]
@@ -226,5 +253,23 @@ mod tests {
         let mut row = event("2026-03-29T01:30:00", "2026-03-29T02:30:00");
         row.timezone = Some("Europe/London".into());
         assert!(EventTiming::from_event(&row).is_some());
+    }
+
+    #[test]
+    fn is_frequent_rrule_classifies_weekly_or_more_frequent_rules() {
+        for (rule, expected) in [
+            (None, false),
+            (Some("RRULE:FREQ=SECONDLY"), true),
+            (Some("RRULE:FREQ=MINUTELY"), true),
+            (Some("RRULE:FREQ=HOURLY"), true),
+            (Some("RRULE:FREQ=DAILY;INTERVAL=30"), true),
+            (Some("RRULE:FREQ=WEEKLY"), true),
+            (Some("rrule:freq=weekly; byday=mo"), true),
+            (Some("FREQ=DAILY"), true),
+            (Some("RRULE:FREQ=MONTHLY"), false),
+            (Some("RRULE:FREQ=YEARLY"), false),
+        ] {
+            assert_eq!(is_frequent_rrule(rule), expected, "rule: {rule:?}");
+        }
     }
 }

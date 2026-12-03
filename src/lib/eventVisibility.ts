@@ -6,16 +6,9 @@ export interface EventVisibility {
     hideDoneTasks: boolean;
 }
 
-const FREQUENT_FREQUENCIES = new Set(['SECONDLY', 'MINUTELY', 'HOURLY', 'DAILY', 'WEEKLY']);
-
-function recurrenceFrequency(rrule?: string | null): string | undefined {
-    return /\bFREQ=([A-Z]+)/i.exec(rrule ?? '')?.[1]?.toUpperCase();
-}
-
 /** True when the instance repeats at least as often as once a week. */
 export function isFrequentRecurrence(event: EventInstance): boolean {
-    const frequency = recurrenceFrequency(event.rrule);
-    return frequency !== undefined && FREQUENT_FREQUENCIES.has(frequency);
+    return event.isFrequent;
 }
 
 export function isEventVisibility(value: unknown): value is EventVisibility {

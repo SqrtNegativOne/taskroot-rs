@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { EventCallback } from '@tauri-apps/api/event';
-import type { AppTask, StopwatchState as StopwatchSnapshot } from '../../../lib/domain';
+import type { StopwatchState } from '../../../lib/domain';
 const STOPWATCH_UPDATED = 'stopwatch-updated';
-const STORE_UPDATED = 'store-updated';
-import { store } from '../../../lib/store.svelte';
 import { mockTauriInvoke } from '../../../test/tauriMock';
 import { stopwatchState } from './engine.svelte';
 import Stopwatch from './Stopwatch.svelte';
@@ -18,11 +16,11 @@ vi.mock('@tauri-apps/api/window', () => ({
     getCurrentWindow: () => ({ label: 'main' }),
 }));
 
-const events = vi.hoisted(() => new Map<string, Set<EventCallback<StopwatchSnapshot>>>());
+const events = vi.hoisted(() => new Map<string, Set<EventCallback<StopwatchState>>>());
 
 vi.mock('@tauri-apps/api/event', () => ({
-    listen: (name: string, handler: EventCallback<StopwatchSnapshot>) => {
-        const listeners = events.get(name) ?? new Set<EventCallback<StopwatchSnapshot>>();
+    listen: (name: string, handler: EventCallback<StopwatchState>) => {
+        const listeners = events.get(name) ?? new Set<EventCallback<StopwatchState>>();
         events.set(name, listeners);
         listeners.add(handler);
         return Promise.resolve(() => { listeners.delete(handler); });
@@ -30,10 +28,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const tauri = mockTauriInvoke();
-const selectedTask: AppTask = { id: 'selected', title: 'Write the proposal' };
-const otherTask: AppTask = { id: 'other', title: 'Review the budget' };
+const selectedTask = { id: 'selected', title: 'Write the proposal' };
+const otherTask = { id: 'other', title: 'Review the budget' };
 
-function snapshot(overrides: Partial<StopwatchSnapshot> = {}): StopwatchSnapshot {
+function snapshot(overrides: Partial<StopwatchState> = {}): StopwatchState {
     return {
         phase: 'paused',
         workElapsed: 0,
@@ -42,60 +40,69 @@ function snapshot(overrides: Partial<StopwatchSnapshot> = {}): StopwatchSnapshot
         breakStartedAt: null,
         pausedUntil: null,
         taskId: null,
+        taskTitle: null,
         label: null,
         labelSource: 'unset',
         ...overrides,
     };
 }
 
-function publish(name: string, payload: StopwatchSnapshot): void {
+function publish(name: string, payload: StopwatchState): void {
     for (const handler of events.get(name) ?? []) {
         handler({ event: name, id: 1, payload });
     }
 }
 
-async function loadFocus(overrides: Partial<StopwatchSnapshot>): Promise<void> {
+async function loadFocus(overrides: Partial<StopwatchState>): Promise<void> {
     tauri.stubCommandValue('get_stopwatch_state', snapshot(overrides));
     await stopwatchState.init();
 }
 
 beforeEach(async () => {
     tauri.reset();
-    store.loaded = true;
-    tauri.stubCommandValue('query_tasks', [selectedTask, otherTask]);
     await loadFocus({});
-});
-
-afterEach(() => {
-store.loaded = false;
+    tauri.invoke.mockClear();
 });
 
 describe('Do screen shared focus', () => {
-    it('shows the preselected task even while the clock is paused', async () => {
-        await loadFocus({ taskId: selectedTask.id, label: 'Old title', labelSource: 'task' });
+    it('shows the hydrated taskTitle without running any query_tasks IPC', async () => {
+        await loadFocus({
+            taskId: selectedTask.id,
+            taskTitle: selectedTask.title,
+            label: 'Old title',
+            labelSource: 'task',
+        });
+        tauri.invoke.mockClear();
         render(Stopwatch);
 
         expect(await screen.findByText(selectedTask.title)).toBeTruthy();
+        expect(tauri.invoke).not.toHaveBeenCalledWith('query_tasks', expect.anything(), undefined);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.queryByRole('button', { name: /task selector/i })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Mini Tracker' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Take Break' })).toBeNull();
     });
 
-    it('keeps the selected label visible while calendar tasks are loading', async () => {
-        let resolveTasks: ((tasks: AppTask[]) => void) | undefined;
-        tauri.stubCommand('query_tasks', () => new Promise<AppTask[]>((resolve) => {
-            resolveTasks = resolve;
-        }));
+    it('falls back to saved label until backend resolves taskTitle', async () => {
         await loadFocus({
-            phase: 'running', taskId: selectedTask.id, label: selectedTask.title, labelSource: 'task',
+            phase: 'running',
+            taskId: selectedTask.id,
+            taskTitle: null,
+            label: selectedTask.title,
+            labelSource: 'task',
         });
         render(Stopwatch);
 
         expect(await screen.findByText(selectedTask.title)).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
-        if (resolveTasks === undefined) throw new Error('Query not started');
-        resolveTasks([{ ...selectedTask, title: 'Updated proposal title' }]);
+
+        publish(STOPWATCH_UPDATED, snapshot({
+            phase: 'running',
+            taskId: selectedTask.id,
+            taskTitle: 'Updated proposal title',
+            label: selectedTask.title,
+            labelSource: 'task',
+        }));
         expect(await screen.findByText('Updated proposal title')).toBeTruthy();
     });
 
@@ -104,12 +111,12 @@ describe('Do screen shared focus', () => {
         await waitFor(() => { expect(events.get(STOPWATCH_UPDATED)?.size).toBeGreaterThan(0); });
 
         publish(STOPWATCH_UPDATED, snapshot({
-            taskId: selectedTask.id, label: selectedTask.title, labelSource: 'task',
+            taskId: selectedTask.id, taskTitle: selectedTask.title, label: selectedTask.title, labelSource: 'task',
         }));
         expect(await screen.findByText(selectedTask.title)).toBeTruthy();
 
         publish(STOPWATCH_UPDATED, snapshot({
-            taskId: otherTask.id, label: otherTask.title, labelSource: 'task',
+            taskId: otherTask.id, taskTitle: otherTask.title, label: otherTask.title, labelSource: 'task',
         }));
         expect(await screen.findByText(otherTask.title)).toBeTruthy();
         expect(screen.queryByText(selectedTask.title)).toBeNull();
@@ -122,17 +129,6 @@ describe('Do screen shared focus', () => {
         expect(await screen.findByText(/No task selected/)).toBeTruthy();
         expect(screen.queryByText('Thinking time')).toBeNull();
         expect(screen.queryByRole('dialog')).toBeNull();
-    });
-
-    it('refreshes the focused task title after calendar edits', async () => {
-        await loadFocus({ taskId: selectedTask.id, label: selectedTask.title, labelSource: 'task' });
-        render(Stopwatch);
-        await screen.findByText(selectedTask.title);
-        await waitFor(() => { expect(events.get(STORE_UPDATED)?.size).toBeGreaterThan(0); });
-
-        tauri.stubCommandValue('query_tasks', [{ ...selectedTask, title: 'Renamed proposal' }]);
-        publish(STORE_UPDATED, snapshot());
-        expect(await screen.findByText('Renamed proposal')).toBeTruthy();
     });
 
     it('starts without a selection popup and preserves custom focus when toggling', async () => {
@@ -174,7 +170,7 @@ describe('Do screen clock shortcuts', () => {
         expect(tauri.invoke).not.toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
     });
 
-    it('toggles a timed pause and adjusts its duration with arrow keys', async () => {
+    it('toggles a timed pause without sending settings args and adjusts with arrow keys', async () => {
         const paused = snapshot({ phase: 'running', pausedUntil: Date.now() + 60_000 });
         tauri.stubCommandValue('toggle_pause', paused);
         tauri.stubCommandValue('adjust_pause', paused);
@@ -182,7 +178,7 @@ describe('Do screen clock shortcuts', () => {
 
         expect(await fireEvent.keyDown(window, { code: 'KeyP' })).toBe(false);
         await waitFor(() => { expect(stopwatchState.isPaused).toBe(true); });
-        expect(tauri.invoke).toHaveBeenCalledWith('toggle_pause', { pauseMinutes: 10 }, undefined);
+        expect(tauri.invoke).toHaveBeenCalledWith('toggle_pause', undefined, undefined);
 
         expect(await fireEvent.keyDown(window, { code: 'ArrowRight' })).toBe(false);
         expect(tauri.invoke).toHaveBeenCalledWith('adjust_pause', { deltaMinutes: 1 }, undefined);

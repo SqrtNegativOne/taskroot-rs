@@ -52,11 +52,11 @@ describe('AppStore IPC & event contract', () => {
         const eventRes = await store.mutate('Update event', () =>
             commands.updateEvent('event-1', [{ field: 'color', value: '#123456' }]),
         );
-        const toggleRes = await store.mutate('Toggle task', () => commands.toggleTask('task-1'));
+        const deleteRes = await store.mutate('Delete task', () => commands.deleteTask('task-1'));
 
         expect(taskRes.isOk()).toBe(true);
         expect(eventRes.isOk()).toBe(true);
-        expect(toggleRes.isOk()).toBe(true);
+        expect(deleteRes.isOk()).toBe(true);
         expect(tauri.invoke).toHaveBeenCalledWith(
             'update_task',
             { id: 'task-1', patches: [{ field: 'title', value: 'Patched' }] },
@@ -67,7 +67,7 @@ describe('AppStore IPC & event contract', () => {
             { id: 'event-1', patches: [{ field: 'color', value: '#123456' }] },
             undefined,
         );
-        expect(tauri.invoke).toHaveBeenCalledWith('toggle_task', { id: 'task-1' }, undefined);
+        expect(tauri.invoke).toHaveBeenCalledWith('delete_task', { id: 'task-1' }, undefined);
         expect(eventMock.emit).not.toHaveBeenCalled();
     });
 

@@ -69,16 +69,7 @@ pub async fn query_event_instances(
     let instances = state
         .read(|store| {
             let range = start_date.as_deref().zip(end_date.as_deref());
-            let mut insts =
-                project_event_instances(&store.events(), &filters, &sort, &query, range);
-            for inst in &mut insts {
-                if let Some(ref tid) = inst.task_id {
-                    if let Some(task) = store.task(tid.as_str()) {
-                        inst.task_status = task.status.clone();
-                    }
-                }
-            }
-            insts
+            project_event_instances(store, &filters, &sort, &query, range)
         })
         .await;
 

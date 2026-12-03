@@ -2,7 +2,7 @@ import { commands, events, safeInvoke } from '../../../lib/safeInvoke.svelte';
 import type {
     StopwatchLabelSource,
     StopwatchPhase,
-    StopwatchState as StopwatchSnapshot,
+    StopwatchState,
 } from '../../../lib/domain';
 import { store } from '../../../lib/store.svelte';
 import { useNow } from '../../../lib/useNow.svelte';
@@ -13,7 +13,7 @@ $effect.root(() => {
     now = useNow();
 });
 
-export class StopwatchState {
+export class StopwatchController {
     phase = $state<StopwatchPhase>('paused');
     workElapsed = $state(0);
     workRunningSince = $state<number | undefined>(undefined);
@@ -21,6 +21,7 @@ export class StopwatchState {
     breakStartedAt = $state<number | undefined>(undefined);
     pausedUntil = $state<number | undefined>(undefined);
     taskId = $state<string | undefined>(undefined);
+    taskTitle = $state<string | undefined>(undefined);
     label = $state<string | undefined>(undefined);
     labelSource = $state<StopwatchLabelSource>('unset');
     hydrated = $state(false);
@@ -37,7 +38,7 @@ export class StopwatchState {
         this.hydrated = false;
         const result = await safeInvoke(commands.getStopwatchState());
         if (this.disposed) return;
-        if (result.isOk() && (result.value as StopwatchSnapshot | undefined) !== undefined) {
+        if (result.isOk() && (result.value as StopwatchState | undefined) !== undefined) {
             this.updateFromPayload(result.value);
         }
         this.hydrated = true;
@@ -66,7 +67,7 @@ export class StopwatchState {
         return this.connection;
     }
 
-    updateFromPayload(payload: StopwatchSnapshot): void {
+    updateFromPayload(payload: StopwatchState): void {
         this.phase = payload.phase;
         this.workElapsed = payload.workElapsed;
         this.workRunningSince = payload.workRunningSince ?? undefined;
@@ -74,6 +75,7 @@ export class StopwatchState {
         this.breakStartedAt = payload.breakStartedAt ?? undefined;
         this.pausedUntil = payload.pausedUntil ?? undefined;
         this.taskId = payload.taskId ?? undefined;
+        this.taskTitle = payload.taskTitle ?? undefined;
         this.label = payload.label ?? undefined;
         this.labelSource = payload.labelSource;
     }
@@ -142,18 +144,13 @@ export class StopwatchState {
         this.updateFromPayload(result.value);
     }
 
-    async toggleBreak(breakDivisor: number): Promise<void> {
-        const result = await safeInvoke(commands.toggleBreak(breakDivisor));
+    async toggleBreak(): Promise<void> {
+        const result = await safeInvoke(commands.toggleBreak());
         if (result.isErr()) {
             playErrorSound();
             return;
         }
         this.updateFromPayload(result.value);
-    }
-
-    async completeBreak(): Promise<void> {
-        const result = await safeInvoke(commands.completeBreak());
-        if (result.isOk()) this.updateFromPayload(result.value);
     }
 
     async setLabel(label: string | null, source: StopwatchLabelSource): Promise<void> {
@@ -168,19 +165,26 @@ export class StopwatchState {
         return true;
     }
 
-    async startTask(task: { id: string; title: string }): Promise<void> {
-        if (!(await this.setTask(task.id, task.title))) return;
-        if (this.phase === 'paused' || this.phase === 'stopped') {
-            await this.toggle();
+    async startTask(task: { id: string; title?: string }): Promise<void> {
+        const result = await safeInvoke(commands.startFocusTask(task.id));
+        if (result.isErr()) {
+            playErrorSound();
+            return;
         }
+        this.updateFromPayload(result.value);
+    }
+
+    async stopFocus(): Promise<void> {
+        const result = await safeInvoke(commands.stopFocus());
+        if (result.isOk()) this.updateFromPayload(result.value);
     }
 
     async clearTask(): Promise<void> {
         await this.setTask(null, null);
     }
 
-    async togglePause(minutes: number): Promise<void> {
-        const result = await safeInvoke(commands.togglePause(minutes));
+    async togglePause(): Promise<void> {
+        const result = await safeInvoke(commands.togglePause());
         if (result.isOk()) this.updateFromPayload(result.value);
     }
 
@@ -195,7 +199,7 @@ export class StopwatchState {
     }
 }
 
-export const stopwatchState = new StopwatchState();
+export const stopwatchState = new StopwatchController();
 
 export function splitTime(ms: number) {
     const totalSeconds = Math.floor(ms / 1000);
@@ -241,7 +245,6 @@ export function stopwatchDisplay(source: StopwatchDisplaySource): {
 let lastInBreak: boolean | undefined;
 let lastTaskId: string | undefined;
 let taskIdInitialized = false;
-let completingBreak = false;
 
 if (typeof window !== 'undefined') {
     $effect.root(() => {
@@ -269,19 +272,6 @@ if (typeof window !== 'undefined') {
             }
             lastTaskId = nextTaskId;
             taskIdInitialized = true;
-        });
-
-        $effect(() => {
-            void now.ms;
-            if (completingBreak) return;
-            if (stopwatchState.phase !== 'breaking') return;
-            if (store.settings?.clock_style !== 'flowtime') return;
-            if (stopwatchState.breakRemainingMs > 0) return;
-
-            completingBreak = true;
-            void stopwatchState.completeBreak().finally(() => {
-                completingBreak = false;
-            });
         });
     });
 }

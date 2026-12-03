@@ -1,84 +1,37 @@
-use std::collections::BTreeMap;
-use std::time::Duration;
+//! Thin Tauri IPC adapters for the stopwatch feature.
+//!
+//! State transitions live in `features::stopwatch::state`, work-time crediting
+//! and live task-title hydration live in `features::stopwatch::credits`, and
+//! flowtime break-expiry scheduling lives in `features::stopwatch::tauri`.
 
 use tauri_specta::Event;
 
 use crate::error::AppError;
-use crate::features::calendar::{ops, CalDavClient, StoreState, TaskPatch};
 use crate::features::stopwatch::history::{StopwatchHistoryEntry, StopwatchHistoryKind};
 use crate::features::stopwatch::{
-    with_manager, StopwatchLabelSource, StopwatchManager, StopwatchState,
+    credits, reschedule_break_expiry, sync_break_expiry, with_manager, StopwatchLabelSource,
+    StopwatchManager, StopwatchState, StopwatchTransition,
 };
-use crate::ipc::session::{client_for, store_state};
+use crate::ipc::session::{client_for, settings_state, store_state};
 use crate::ipc_events::{StopwatchUpdated, StoreUpdated};
 
-const EXIT_CREDIT_TIMEOUT: Duration = Duration::from_secs(3);
+// Keep `StopwatchHistoryKind` referenced so bindings keep exporting it via `ipc/mod.rs`.
+const _: Option<StopwatchHistoryKind> = None;
 
-pub(crate) fn aggregate_work_seconds(entries: &[StopwatchHistoryEntry]) -> BTreeMap<String, i32> {
-    let mut totals_ms: BTreeMap<&str, u64> = BTreeMap::new();
-    for entry in entries {
-        if entry.kind != StopwatchHistoryKind::Work || entry.duration_ms == 0 {
-            continue;
-        }
-        let Some(task_id) = entry.task_id.as_deref() else {
-            continue;
-        };
-        let entry_total = totals_ms.entry(task_id).or_insert(0);
-        *entry_total = entry_total.saturating_add(entry.duration_ms);
-    }
-
-    let mut seconds = BTreeMap::new();
-    for (task_id, total_ms) in totals_ms {
-        let rounded = total_ms.saturating_add(500).checked_div(1_000).unwrap_or(0);
-        if rounded == 0 {
-            continue;
-        }
-        seconds.insert(
-            task_id.to_string(),
-            i32::try_from(rounded).unwrap_or(i32::MAX),
-        );
-    }
-    seconds
+fn emit(app: &tauri::AppHandle, state: StopwatchState) {
+    let _ = StopwatchUpdated(state).emit(app);
 }
 
-pub(crate) async fn apply_time_spent_credits(
-    state: &StoreState,
-    client: &CalDavClient,
-    credits: &BTreeMap<String, i32>,
-) -> bool {
-    let mut updated_any = false;
-    for (task_id, added_secs) in credits {
-        let prev = state
-            .read(|store| store.task(task_id).map(|task| task.time_spent))
-            .await;
-        let Some(prev_opt) = prev else {
-            continue;
-        };
-        let prev_secs = prev_opt.unwrap_or(0).max(0);
-        let next = prev_secs.saturating_add(*added_secs);
-        if let Err(error) = ops::update_task(
-            state,
-            client,
-            task_id,
-            &[TaskPatch::TimeSpent(Some(next))],
-            None,
-        )
-        .await
-        {
-            eprintln!("Failed to credit stopwatch time for task {task_id}: {error}");
-        } else {
-            updated_any = true;
-        }
-    }
-    updated_any
+async fn hydrate(app: &tauri::AppHandle, state: StopwatchState) -> StopwatchState {
+    let store = store_state(app).ok();
+    credits::hydrate_task_title(store.as_deref(), state).await
 }
 
 pub(crate) async fn credit_time_spent(
     app: &tauri::AppHandle,
-    entries: Vec<StopwatchHistoryEntry>,
+    entries: &[StopwatchHistoryEntry],
 ) {
-    let credits = aggregate_work_seconds(&entries);
-    if credits.is_empty() {
+    if entries.is_empty() {
         return;
     }
     let state = match store_state(app) {
@@ -95,44 +48,88 @@ pub(crate) async fn credit_time_spent(
             return;
         }
     };
-    if apply_time_spent_credits(&state, &client, &credits).await {
+    if credits::credit_entries(&state, &client, entries).await {
         let _ = StoreUpdated.emit(app);
     }
 }
 
+async fn finish_transition(
+    app: &tauri::AppHandle,
+    transition: StopwatchTransition,
+) -> StopwatchState {
+    let hydrated = hydrate(app, transition.state).await;
+    if let Ok(settings) = settings_state(app) {
+        let clock_style = settings.settings().await.clock_style;
+        sync_break_expiry(app, &hydrated, clock_style);
+    }
+    emit(app, hydrated.clone());
+    credit_time_spent(app, &transition.entries).await;
+    hydrated
+}
+
 pub(crate) async fn flush_and_credit_on_exit(app: &tauri::AppHandle) {
-    let Ok(transition) = with_manager(app, StopwatchManager::flush_for_exit) else {
+    let Ok(manager) = with_manager(app, |manager| Ok(manager.flush_for_exit())) else {
         return;
     };
-    emit(app, &transition.state);
+    let Ok(transition) = manager else {
+        return;
+    };
+    let hydrated = hydrate(app, transition.state).await;
+    reschedule_break_expiry(app).await;
+    emit(app, hydrated);
     if !transition.entries.is_empty() {
         let _ = tokio::time::timeout(
-            EXIT_CREDIT_TIMEOUT,
-            credit_time_spent(app, transition.entries),
+            std::time::Duration::from_secs(3),
+            credit_time_spent(app, &transition.entries),
         )
         .await;
     }
 }
 
+/// Flush and clear the outgoing account's stopwatch focus, crediting any
+/// accumulated work onto the outgoing account BEFORE it is swapped or cleared.
 pub(crate) async fn clear_account_focus(app: &tauri::AppHandle) {
-    let result = with_manager(app, |manager| {
-        let snapshot = manager.snapshot()?;
-        snapshot
-            .task_id
-            .map_or(Ok(None), |id| manager.clear_task_if(&id))
-    });
+    let Ok(snapshot) = with_manager(app, StopwatchManager::snapshot) else {
+        return;
+    };
+    let Some(task_id) = snapshot.task_id else {
+        return;
+    };
+    let result = with_manager(app, |manager| manager.clear_task_if(&task_id));
     match result {
         Ok(Some(transition)) => {
-            emit(app, &transition.state);
-            credit_time_spent(app, transition.entries).await;
+            let hydrated = hydrate(app, transition.state).await;
+            reschedule_break_expiry(app).await;
+            emit(app, hydrated);
+            credit_time_spent(app, &transition.entries).await;
         }
         Ok(None) => {}
         Err(error) => eprintln!("Could not clear the previous account's stopwatch focus: {error}"),
     }
 }
 
-fn emit(app: &tauri::AppHandle, state: &StopwatchState) {
-    let _ = StopwatchUpdated(state.clone()).emit(app);
+/// Re-emit a freshly hydrated `StopwatchUpdated` when a task is edited so
+/// windows immediately see renamed titles without running an extra task query.
+pub(crate) async fn emit_if_focused_task(app: &tauri::AppHandle, task_id: &str) {
+    let Ok(snapshot) = with_manager(app, StopwatchManager::snapshot) else {
+        return;
+    };
+    if snapshot.task_id.as_deref() == Some(task_id) {
+        let hydrated = hydrate(app, snapshot).await;
+        emit(app, hydrated);
+    }
+}
+
+/// Re-emit a hydrated snapshot if a task is currently focused (e.g. after
+/// startup load or Refresh populates the store).
+pub(crate) async fn emit_hydrated_snapshot(app: &tauri::AppHandle) {
+    let Ok(snapshot) = with_manager(app, StopwatchManager::snapshot) else {
+        return;
+    };
+    if snapshot.task_id.is_some() {
+        let hydrated = hydrate(app, snapshot).await;
+        emit(app, hydrated);
+    }
 }
 
 /// # Errors
@@ -141,8 +138,9 @@ fn emit(app: &tauri::AppHandle, state: &StopwatchState) {
 /// the system clock cannot be read.
 #[tauri::command]
 #[specta::specta]
-pub fn get_stopwatch_state(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
-    with_manager(&app, StopwatchManager::snapshot)
+pub async fn get_stopwatch_state(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
+    let snapshot = with_manager(&app, StopwatchManager::snapshot)?;
+    Ok(hydrate(&app, snapshot).await)
 }
 
 /// Return all persisted stopwatch work and break history entries.
@@ -166,12 +164,11 @@ pub fn get_stopwatch_history(app: tauri::AppHandle) -> Result<Vec<StopwatchHisto
 #[specta::specta]
 pub async fn toggle_stopwatch(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
     let transition = with_manager(&app, StopwatchManager::toggle_work)?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+    Ok(finish_transition(&app, transition).await)
 }
 
-/// Start a break from the work done so far, or cancel an active break.
+/// Start a break from the work done so far (using `flowtime_break_divisor`
+/// from `SettingsState`), or cancel an active break.
 ///
 /// # Errors
 ///
@@ -179,45 +176,27 @@ pub async fn toggle_stopwatch(app: tauri::AppHandle) -> Result<StopwatchState, A
 /// already finished.
 #[tauri::command]
 #[specta::specta]
-pub async fn toggle_break(
-    app: tauri::AppHandle,
-    break_divisor: u32,
-) -> Result<StopwatchState, AppError> {
-    let transition = with_manager(&app, |manager| manager.toggle_break(break_divisor))?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+pub async fn toggle_break(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
+    let divisor = u32::try_from(settings_state(&app)?.settings().await.flowtime_break_divisor)
+        .unwrap_or(5)
+        .max(1);
+    let transition = with_manager(&app, |manager| manager.toggle_break(divisor))?;
+    Ok(finish_transition(&app, transition).await)
 }
 
-/// Move a finished break countdown to the terminal `Stopped` state.
+/// Toggle a timed pause using `pause_minutes` from `SettingsState`.
 ///
 /// # Errors
 ///
 /// Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 #[tauri::command]
 #[specta::specta]
-pub fn complete_break(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
-    let transition = with_manager(&app, StopwatchManager::complete_break)?;
-    emit(&app, &transition.state);
-    Ok(transition.state)
-}
-
-/// Toggle a timed pause. An active or expired pause is cleared; otherwise the
-/// timer is paused for `pause_minutes`.
-///
-/// # Errors
-///
-/// Returns [`AppError::Internal`] when the stopwatch state is unavailable.
-#[tauri::command]
-#[specta::specta]
-pub async fn toggle_pause(
-    app: tauri::AppHandle,
-    pause_minutes: u64,
-) -> Result<StopwatchState, AppError> {
-    let transition = with_manager(&app, |manager| manager.toggle_pause(pause_minutes))?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+pub async fn toggle_pause(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
+    let minutes = u64::try_from(settings_state(&app)?.settings().await.pause_minutes)
+        .unwrap_or(10)
+        .max(1);
+    let transition = with_manager(&app, |manager| manager.toggle_pause(minutes))?;
+    Ok(finish_transition(&app, transition).await)
 }
 
 /// Extend (`delta_minutes > 0`) or shrink an active timed pause by whole minutes. A
@@ -228,10 +207,14 @@ pub async fn toggle_pause(
 /// Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 #[tauri::command]
 #[specta::specta]
-pub fn adjust_pause(app: tauri::AppHandle, delta_minutes: i64) -> Result<StopwatchState, AppError> {
+pub async fn adjust_pause(
+    app: tauri::AppHandle,
+    delta_minutes: i64,
+) -> Result<StopwatchState, AppError> {
     let updated = with_manager(&app, |manager| manager.adjust_pause(delta_minutes))?;
-    emit(&app, &updated);
-    Ok(updated)
+    let hydrated = hydrate(&app, updated).await;
+    emit(&app, hydrated.clone());
+    Ok(hydrated)
 }
 
 /// Set or clear the mini tracker label recorded with work and break history.
@@ -248,9 +231,7 @@ pub async fn set_stopwatch_label(
     source: StopwatchLabelSource,
 ) -> Result<StopwatchState, AppError> {
     let transition = with_manager(&app, |manager| manager.set_label(label, source))?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+    Ok(finish_transition(&app, transition).await)
 }
 
 /// Point the stopwatch at a task, or clear the local focus pointer. This never
@@ -267,9 +248,42 @@ pub async fn set_stopwatch_task(
     label: Option<String>,
 ) -> Result<StopwatchState, AppError> {
     let transition = with_manager(&app, |manager| manager.set_task(task_id, label))?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+    Ok(finish_transition(&app, transition).await)
+}
+
+/// Atomically focus `task_id` and start work if paused or stopped.
+///
+/// # Errors
+///
+/// Returns [`AppError::Internal`] when the stopwatch state is unavailable.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_focus_task(
+    app: tauri::AppHandle,
+    task_id: String,
+) -> Result<StopwatchState, AppError> {
+    let label = match store_state(&app) {
+        Ok(store) => {
+            store
+                .read(|s| s.task(&task_id).map(|task| task.title.clone()))
+                .await
+        }
+        Err(_) => None,
+    };
+    let transition = with_manager(&app, |manager| manager.start_focus_task(task_id, label))?;
+    Ok(finish_transition(&app, transition).await)
+}
+
+/// Atomically pause any running work (clearing timed pauses) and clear focus.
+///
+/// # Errors
+///
+/// Returns [`AppError::Internal`] when the stopwatch state is unavailable.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_focus(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
+    let transition = with_manager(&app, StopwatchManager::stop_focus)?;
+    Ok(finish_transition(&app, transition).await)
 }
 
 /// # Errors
@@ -279,10 +293,5 @@ pub async fn set_stopwatch_task(
 #[specta::specta]
 pub async fn reset_stopwatch(app: tauri::AppHandle) -> Result<StopwatchState, AppError> {
     let transition = with_manager(&app, StopwatchManager::reset)?;
-    emit(&app, &transition.state);
-    credit_time_spent(&app, transition.entries).await;
-    Ok(transition.state)
+    Ok(finish_transition(&app, transition).await)
 }
-
-#[cfg(test)]
-mod tests;

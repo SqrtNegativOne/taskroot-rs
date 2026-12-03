@@ -6,8 +6,6 @@ import type { MinitrackerKeyCommand } from './shortcuts';
 
 export interface MinitrackerActionDeps {
     readonly closeMenu: () => Promise<void>;
-    readonly getPauseMinutes: () => number;
-    readonly getBreakDivisor: () => number;
     readonly toggleDimmed: () => void;
 }
 
@@ -16,11 +14,6 @@ export function createMinitrackerActions(deps: MinitrackerActionDeps) {
         if (task.status === status) return;
         await store.mutate('Failed to update task status', () =>
             commands.updateTask(task.id, [{ field: 'status', value: status }]));
-    }
-
-    async function stopClock(): Promise<void> {
-        if (stopwatchState.isPaused) await stopwatchState.togglePause(deps.getPauseMinutes());
-        if (stopwatchState.running && !stopwatchState.isBreak) await stopwatchState.toggle();
     }
 
     async function selectTask(tasks: readonly AppTask[], taskId: string): Promise<void> {
@@ -64,27 +57,20 @@ export function createMinitrackerActions(deps: MinitrackerActionDeps) {
         }
     }
 
-    async function stopWorking(activeTask: AppTask | undefined): Promise<void> {
-        if (activeTask === undefined) return;
-
+    async function stopWorking(): Promise<void> {
         await deps.closeMenu();
-        await stopClock();
-        await stopwatchState.clearTask();
+        await stopwatchState.stopFocus();
     }
 
     async function toggleDone(task: AppTask): Promise<void> {
         const next: AppTaskStatus = task.status === 'done' ? 'todo' : 'done';
         await setTaskStatus(task, next);
-        if (next === 'done' && stopwatchState.taskId === task.id) {
-            await stopClock();
-            await stopwatchState.clearTask();
-        }
     }
 
     function executeKeyCommand(cmd: MinitrackerKeyCommand): void {
         switch (cmd.kind) {
             case 'toggleBreak':
-                void stopwatchState.toggleBreak(deps.getBreakDivisor());
+                void stopwatchState.toggleBreak();
                 break;
             case 'closeMenu':
                 void deps.closeMenu();
@@ -96,7 +82,7 @@ export function createMinitrackerActions(deps: MinitrackerActionDeps) {
                 void safeInvoke(commands.windowRestoreMain());
                 break;
             case 'togglePause':
-                void stopwatchState.togglePause(deps.getPauseMinutes());
+                void stopwatchState.togglePause();
                 break;
             case 'adjustPause':
                 void stopwatchState.adjustPause(cmd.delta);

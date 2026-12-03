@@ -230,6 +230,26 @@ impl StopwatchManager {
         self.alter_transition(|state| Ok(state.set_task(task_id, label, now)))
     }
 
+    /// Atomically point the stopwatch at a task and start work if paused/stopped.
+    /// # Errors
+    /// Fails if the lock or system clock is unavailable.
+    pub fn start_focus_task(
+        &self,
+        task_id: String,
+        label: Option<String>,
+    ) -> Result<StopwatchTransition, AppError> {
+        let now = current_epoch_millis()?;
+        self.alter_transition(|state| Ok(state.start_focus_task(task_id, label, now)))
+    }
+
+    /// Atomically flush running work (pausing if running) and clear focus.
+    /// # Errors
+    /// Fails if the lock or system clock is unavailable.
+    pub fn stop_focus(&self) -> Result<StopwatchTransition, AppError> {
+        let now = current_epoch_millis()?;
+        self.alter_transition(|state| Ok(state.stop_focus(now)))
+    }
+
     /// Flush any running work segment on application exit and pause the clock.
     /// # Errors
     /// Fails if the lock or system clock is unavailable.
@@ -254,6 +274,13 @@ impl StopwatchManager {
             Ok(entries)
         })?;
         Ok(cleared.then_some(transition))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_state_for_test(&self, next: StopwatchState) {
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = next;
+        }
     }
 }
 

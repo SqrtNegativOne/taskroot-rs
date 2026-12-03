@@ -29,7 +29,9 @@
     }
 
     function markDone(task: AppTask): void {
-        void store.mutate('Failed to complete task', () => commands.toggleTask(task.id));
+        void store.mutate('Failed to complete task', () =>
+            commands.updateTask(task.id, [{ field: 'status', value: 'done' }]),
+        );
     }
 
     function pushToTomorrow(task: AppTask): void {

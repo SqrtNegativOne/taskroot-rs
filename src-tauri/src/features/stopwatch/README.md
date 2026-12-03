@@ -12,13 +12,16 @@ and `ipc/stopwatch.rs` mutates it and emits `stopwatch-updated`.
   `stopwatch-history.json` (malformed files rename to `.bad`).
 - `focus.rs` — persists tracked task id, label and source in
   `stopwatch-focus.json` (survives restarts; independent of VTODO status).
-- `feed.rs` — opt-in loopback HTTP/SSE feed polling the manager and store every
-  500 ms; see [focus feed](../../../../docs/focus-feed.md).
-- `tauri.rs` — resolves managed `StopwatchManager` from `AppHandle`.
+- `credits.rs` — Tauri-free work-time aggregation, `CalDAV` `time_spent`
+  crediting, pre-account-switch focus flushing and live `task_title` hydration.
+- `feed.rs` — opt-in loopback HTTP/SSE feed; see
+  [focus feed](../../../../docs/focus-feed.md).
+- `tauri.rs` — resolves managed `StopwatchManager` and schedules the single
+  cancellable Rust flowtime break-expiry timer (`BreakExpiryTimer`).
 
 Frontends project elapsed/remaining time from Rust timestamps. In flowtime mode,
-`src/screens/do/stopwatch/engine.svelte.ts` calls `complete_break` at zero,
-which dims the mini tracker and triggers main-window break-over audio in
-`feedback.ts` (without an overlay). The Do screen renders the shared focus
-read-only, resolving the live task title from an unfiltered query with the saved
-label as fallback.
+Rust's `BreakExpiryTimer` completes breaks automatically at zero and emits
+`StopwatchUpdated`, which dims the mini tracker and triggers main-window
+break-over audio in `feedback.ts` (without an overlay). `StopwatchState` carries
+the resolved live `task_title` directly so neither the Do screen nor the mini
+tracker needs an unfiltered `query_tasks` fetch to display the focused task.
