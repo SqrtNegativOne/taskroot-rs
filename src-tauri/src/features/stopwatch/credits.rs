@@ -136,11 +136,12 @@ pub async fn clear_account_focus(
     let Some(transition) = manager.clear_task_if(&task_id)? else {
         return Ok(None);
     };
+    let cleared = hydrate_task_title(state, transition.state).await;
     let credited = match (state, client) {
         (Some(store), Some(caldav)) => credit_entries(store, caldav, &transition.entries).await,
         _ => false,
     };
-    Ok(Some((transition.state, credited)))
+    Ok(Some((cleared, credited)))
 }
 
 /// Flush running work on exit and attempt to credit it within `EXIT_CREDIT_TIMEOUT`.

@@ -86,6 +86,28 @@ impl BreakExpiryTimer {
     }
 }
 
+/// Decision when the break-expiry timer wakes and checks wall-clock time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExpiryCheck {
+    Ignore,
+    Rearm(Duration),
+    Complete,
+}
+
+fn evaluate_break_expiry(
+    state: &StopwatchState,
+    clock_style: ClockStyle,
+    now: u64,
+) -> ExpiryCheck {
+    if clock_style != ClockStyle::Flowtime || state.phase != StopwatchPhase::Breaking {
+        return ExpiryCheck::Ignore;
+    }
+    match state.break_remaining_ms(now) {
+        0 => ExpiryCheck::Complete,
+        remaining => ExpiryCheck::Rearm(Duration::from_millis(remaining)),
+    }
+}
+
 /// Compute how long until a flowtime break expires, or `None` when no timer
 /// should be armed (counter mode or not currently breaking).
 #[must_use]
@@ -94,27 +116,32 @@ fn break_expiry_delay(
     clock_style: ClockStyle,
     now: u64,
 ) -> Option<Duration> {
-    if clock_style != ClockStyle::Flowtime || state.phase != StopwatchPhase::Breaking {
-        return None;
+    match evaluate_break_expiry(state, clock_style, now) {
+        ExpiryCheck::Ignore => None,
+        ExpiryCheck::Complete => Some(Duration::ZERO),
+        ExpiryCheck::Rearm(delay) => Some(delay),
     }
-    Some(Duration::from_millis(state.break_remaining_ms(now)))
 }
 
 async fn complete_if_flowtime_break_due(app: &AppHandle, emit: &EmitStopwatch) {
     let Some(settings_state) = app.try_state::<SettingsState>() else {
         return;
     };
-    if settings_state.settings().await.clock_style != ClockStyle::Flowtime {
-        return;
-    }
+    let clock_style = settings_state.settings().await.clock_style;
     let Ok(now) = current_epoch_millis() else {
         return;
     };
     let Ok(current) = with_manager(app, StopwatchManager::snapshot) else {
         return;
     };
-    if current.phase != StopwatchPhase::Breaking || current.break_remaining_ms(now) > 0 {
-        return;
+    match evaluate_break_expiry(&current, clock_style, now) {
+        ExpiryCheck::Ignore => return,
+        ExpiryCheck::Rearm(_) => {
+            // Re-arm if monotonic Instant woke slightly ahead of SystemTime (jitter / NTP skew).
+            sync_break_expiry(app, &current, clock_style);
+            return;
+        }
+        ExpiryCheck::Complete => {}
     }
     let Ok(transition) = with_manager(app, StopwatchManager::complete_break) else {
         return;
@@ -197,6 +224,18 @@ mod tests {
         };
 
         assert_eq!(
+            evaluate_break_expiry(&breaking, ClockStyle::Flowtime, 25_000),
+            ExpiryCheck::Rearm(Duration::from_secs(45))
+        );
+        assert_eq!(
+            evaluate_break_expiry(&breaking, ClockStyle::Flowtime, 90_000),
+            ExpiryCheck::Complete
+        );
+        assert_eq!(
+            evaluate_break_expiry(&breaking, ClockStyle::Counter, 25_000),
+            ExpiryCheck::Ignore
+        );
+        assert_eq!(
             break_expiry_delay(&breaking, ClockStyle::Flowtime, 25_000),
             Some(Duration::from_secs(45))
         );
@@ -214,6 +253,10 @@ mod tests {
             ..StopwatchState::default()
         };
         assert_eq!(
+            evaluate_break_expiry(&running, ClockStyle::Flowtime, 25_000),
+            ExpiryCheck::Ignore
+        );
+        assert_eq!(
             break_expiry_delay(&running, ClockStyle::Flowtime, 25_000),
             None
         );
@@ -221,7 +264,7 @@ mod tests {
 
     #[tokio::test]
     async fn scheduled_break_expiry_fires_once_at_deadline_and_cancels_on_reset() {
-        let slot = TimerSlot::default();
+        let slot = Arc::new(TimerSlot::default());
         let fires = Arc::new(AtomicUsize::new(0));
 
         // Arm a 40ms break and cancel it immediately -> must never fire.
@@ -233,16 +276,24 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(70)).await;
         assert_eq!(fires.load(Ordering::SeqCst), 0);
 
-        // Arm a 25ms break and let it expire -> fires once.
+        // Simulate an early monotonic wakeup that sees remaining wall-clock time
+        // and self-rearms in the same TimerSlot until completion fires once.
         let (done_tx, done_rx) = oneshot::channel();
+        let slot_rearm = Arc::clone(&slot);
         let fires_completed = Arc::clone(&fires);
-        schedule_in_slot(&slot, Some(Duration::from_millis(25)), move || async move {
-            fires_completed.fetch_add(1, Ordering::SeqCst);
-            let _ = done_tx.send(());
+        schedule_in_slot(&slot, Some(Duration::from_millis(15)), move || async move {
+            schedule_in_slot(
+                &slot_rearm,
+                Some(Duration::from_millis(15)),
+                move || async move {
+                    fires_completed.fetch_add(1, Ordering::SeqCst);
+                    let _ = done_tx.send(());
+                },
+            );
         });
         tokio::time::timeout(Duration::from_secs(1), done_rx)
             .await
-            .expect("break expiry timer must fire")
+            .expect("re-armed break expiry timer must complete")
             .unwrap();
         assert_eq!(fires.load(Ordering::SeqCst), 1);
     }

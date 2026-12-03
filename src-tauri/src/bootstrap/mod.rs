@@ -85,7 +85,9 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     })?;
 
     let data_dir = platform::app_data_dir(&handle)?;
-    app.manage(stopwatch::StopwatchManager::load(&data_dir));
+    let stopwatch_manager = stopwatch::StopwatchManager::load(&data_dir);
+    let initial_stopwatch = stopwatch_manager.snapshot().ok();
+    app.manage(stopwatch_manager);
     app.manage(stopwatch::BreakExpiryTimer::new(std::sync::Arc::new(
         |app, state| {
             let _ = StopwatchUpdated(state).emit(app);
@@ -100,12 +102,16 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     let mut settings_state = SettingsState::load(data_dir);
     let initial = settings_state.current_settings();
+    let clock_style = initial.clock_style;
     let focus_feed_enabled = initial.focus_feed_enabled;
     let focus_feed_port = initial.focus_feed_port;
     let minitracker_enabled = initial.mini_tracker_enabled;
     platform::start_minitracker_topmost_guard(&handle);
     handle.manage(settings_state);
     handle.manage(calendar::StoreState::new(calendar::Store::new()));
+    if let Some(snapshot) = initial_stopwatch.as_ref() {
+        stopwatch::sync_break_expiry(&handle, snapshot, clock_style);
+    }
     let mini_handle = handle.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) =

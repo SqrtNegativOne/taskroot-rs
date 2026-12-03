@@ -146,92 +146,66 @@ export const commands = {
 	resizeLauncher: (width: number | null, height: number | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("resize_launcher", { width, height }, options),
 	/**
 	 *  # Errors
-	 * 
-	 *  Returns [`AppError::Internal`] when the stopwatch state is not managed yet or
-	 *  the system clock cannot be read.
+	 *  Returns [`AppError::Internal`] when the stopwatch state or system clock is unavailable.
 	 */
 	getStopwatchState: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("get_stopwatch_state", undefined, options),
 	/**
 	 *  Return all persisted stopwatch work and break history entries.
-	 * 
 	 *  # Errors
-	 * 
-	 *  Returns [`AppError::Internal`] when the stopwatch state is not managed yet or
-	 *  [`AppError::Store`] when history cannot be read.
+	 *  Returns [`AppError::Internal`] or [`AppError::Store`] when history cannot be read.
 	 */
 	getStopwatchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchHistoryEntry[]>("get_stopwatch_history", undefined, options),
 	/**
 	 *  Start, pause or resume work.
-	 * 
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::InvalidInput`] while a break is active.
 	 */
 	toggleStopwatch: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_stopwatch", undefined, options),
 	/**
 	 *  Start a break from the work done so far (using `flowtime_break_divisor`
 	 *  from `SettingsState`), or cancel an active break.
-	 * 
 	 *  # Errors
-	 * 
-	 *  Returns [`AppError::InvalidInput`] when the session is too short or its break
-	 *  already finished.
+	 *  Returns [`AppError::InvalidInput`] when the session is too short or its break already finished.
 	 */
 	toggleBreak: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_break", undefined, options),
 	/**
 	 *  Toggle a timed pause using `pause_minutes` from `SettingsState`.
-	 * 
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	togglePause: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("toggle_pause", undefined, options),
 	/**
-	 *  Extend (`delta_minutes > 0`) or shrink an active timed pause by whole minutes. A
-	 *  pause reduced to zero or below unpauses.
-	 * 
+	 *  Extend (`delta_minutes > 0`) or shrink an active timed pause by whole minutes.
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	adjustPause: (deltaMinutes: number, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("adjust_pause", { deltaMinutes }, options),
 	/**
 	 *  Set or clear the mini tracker label recorded with work and break history.
-	 *  Setting a label clears the local focus task.
-	 * 
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	setStopwatchLabel: (label: string | null, source: StopwatchLabelSource, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("set_stopwatch_label", { label, source }, options),
 	/**
-	 *  Point the stopwatch at a task, or clear the local focus pointer. This never
-	 *  writes the task's `CalDAV` status.
-	 * 
+	 *  Point the stopwatch at a task, or clear the local focus pointer.
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	setStopwatchTask: (taskId: string | null, label: string | null, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("set_stopwatch_task", { taskId, label }, options),
 	/**
 	 *  Atomically focus `task_id` and start work if paused or stopped.
-	 * 
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	startFocusTask: (taskId: string, options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("start_focus_task", { taskId }, options),
 	/**
 	 *  Atomically pause any running work (clearing timed pauses) and clear focus.
-	 * 
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	stopFocus: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("stop_focus", undefined, options),
 	/**
 	 *  # Errors
-	 * 
 	 *  Returns [`AppError::Internal`] when the stopwatch state is unavailable.
 	 */
 	resetStopwatch: (options?: InvokeOptions) => __TAURI_INVOKE<StopwatchState>("reset_stopwatch", undefined, options),
