@@ -22,6 +22,7 @@
     import { createReschedulePrompt } from '../hooks/reschedule.svelte';
     import { attachDaySnap } from './scrollSnap';
     import { createInfiniteTimeline } from './infiniteTimeline.svelte';
+    import { startOfLocalDay } from '../infiniteScroll';
     import { store } from '../../../lib/store.svelte';
 
     let {
@@ -44,6 +45,7 @@
 
     let startHour = $derived(resolveStartHour(propStartHour, store.settings?.earliest_wake_up_time));
     let startMinute = $derived(startHour * MINUTES_IN_HOUR);
+    const isFixedDay = $derived(variant === 'sidebar');
 
     function isNumDaysValue(value: unknown): value is number {
         return typeof value === 'number' && NUM_DAYS_OPTIONS.includes(value);
@@ -97,7 +99,7 @@
 
     const timelineKeys = untrack(() =>
         variant === 'sidebar'
-            ? { filters: persistedKeys.sidebarTimelineFilters, numDays: persistedKeys.sidebarTimelineNumDays }
+            ? { filters: persistedKeys.sidebarTimelineFilters, numDays: undefined }
             : { filters: persistedKeys.dayTimelineFilters, numDays: persistedKeys.dayTimelineNumDays },
     );
 
@@ -107,14 +109,17 @@
         (stored) => { eventFilters = stored; },
         { isValid: isEventFilterGroup },
     );
-    persistState(
-        timelineKeys.numDays,
-        () => numDays,
-        (stored) => { numDays = stored; },
-        { isValid: isNumDaysValue },
-    );
+    if (timelineKeys.numDays) {
+        persistState(
+            timelineKeys.numDays,
+            () => numDays,
+            (stored) => { numDays = stored; },
+            { isValid: isNumDaysValue },
+        );
+    }
 
     const timeline = createInfiniteTimeline(() => numDays);
+    let dates: Date[] = $derived(isFixedDay ? [startOfLocalDay(today)] : timeline.dates);
 
     const eventsQuery = useAutoQuery(commands.queryEventInstances, () =>
         eventInstances(timeline.dateRange, eventFilters, ''), { debounceMs: 150, scope: ['events', 'tasks'] });
@@ -127,11 +132,11 @@
 
     let planLayout = $derived.by(() => {
         const layoutMap: Record<string, import('./types').LaidEvent[]> = {};
-        for (const date of timeline.dates) {
+        for (const date of dates) {
             layoutMap[ymd(date)] = [];
         }
 
-        const bucketed = bucketEventsByDay(eventsQuery.data ?? [], timeline.dates);
+        const bucketed = bucketEventsByDay(eventsQuery.data ?? [], dates);
 
         for (const [dateStr, bucketEvents] of Object.entries(bucketed)) {
             layoutMap[dateStr] = layoutEvents(
@@ -151,6 +156,7 @@
             minutesSinceMidnight(new Date()) - AUTO_SCROLL_LEAD_MINUTES - startMinute,
         );
         scrollRef.scrollTop = scrollMins * PX_PER_MIN;
+        if (isFixedDay) return;
         // Attach the infinite-scroll controller first so scrollend recenters
         // before day snapping starts its smooth alignment animation.
         const detachTimeline = timeline.attach(scrollRef);
@@ -176,9 +182,14 @@
         }
         return `${weekday}, ${day}`;
     }
+
+    function isWeekend(d: Date): boolean {
+        const day = d.getDay();
+        return day === 0 || day === 6;
+    }
 </script>
 
-<section class="day-pane">
+<section class="day-pane" class:is-fixed-day={isFixedDay}>
     {#snippet filterMenu()}
         <EventFilterButton
             bind:filters={eventFilters}
@@ -191,7 +202,7 @@
     <div class="day-scroll" bind:this={scrollRef}>
         <div
             class="day-cols"
-            style="--day-count: {timeline.dates.length};{timeline.colWidth > 0 ? ` --day-col-w: ${timeline.colWidth}px;` : ''}"
+            style="--day-count: {dates.length};{!isFixedDay && timeline.colWidth > 0 ? ` --day-col-w: ${timeline.colWidth}px;` : ''}"
         >
             <div class="day-head">
                 <div class="day-gutter">
@@ -202,13 +213,15 @@
                         {filterMenu}
                         {numDays}
                         setNumDays={(n: number) => { numDays = n; }}
+                        fixedDay={isFixedDay}
                         keepOpen={filterOpen}
                     />
                 </div>
-                {#each timeline.dates as d (ymd(d))}
+                {#each dates as d (ymd(d))}
                     <div
                         class="day-head-cell"
                         class:is-today={sameDay(d, today)}
+                        class:is-weekend={isWeekend(d)}
                         data-day={ymd(d)}
                     >
                         <span class="day-head-label">{formatDayHeader(d)}</span>
@@ -217,7 +230,7 @@
             </div>
             <div class="day-row">
                 <div class="day-gutter day-gutter-hours"><HourGutter {startHour} /></div>
-                {#each timeline.dates as d (ymd(d))}
+                {#each dates as d (ymd(d))}
                     <DayColumn
                         date={d}
                         {today}
@@ -231,6 +244,8 @@
                         {onAddEvent}
                         onToggleTask={handleToggleTask}
                         calendars={calendars}
+                        nowMs={now.ms}
+                        weekend={isWeekend(d)}
                     />
                 {/each}
             </div>

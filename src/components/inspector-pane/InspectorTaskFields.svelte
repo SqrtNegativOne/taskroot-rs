@@ -10,6 +10,7 @@
     import { calendarsForComponent, DEFAULT_TASK_PRIORITY } from '../../lib/domain';
     import { formatTimestamp, formatTrackedDuration, localTimezoneIfUtc } from './format';
     import NumberInput from '../inputs/NumberInput.svelte';
+    import SegmentedControl from '../inputs/SegmentedControl.svelte';
     import SelectInput from '../inputs/SelectInput.svelte';
     import TagsInput from '../inputs/TagsInput.svelte';
     import DatePickerField from './DatePickerField.svelte';
@@ -38,6 +39,14 @@
     }: Props = $props();
 
     const STATUSES = ['todo', 'next-up', 'done', 'cancelled'] as const;
+
+    const PRIORITY_OPTIONS = [
+        { value: '0', label: 'ε', ariaLabel: 'No priority', color: 'var(--priority-0)' },
+        { value: '1', label: '1', ariaLabel: 'Low priority', color: 'var(--priority-1)' },
+        { value: '2', label: '2', ariaLabel: 'Medium priority', color: 'var(--priority-2)' },
+        { value: '3', label: '3', ariaLabel: 'High priority', color: 'var(--priority-3)' },
+        { value: '4', label: '4', ariaLabel: 'Urgent priority', color: 'var(--priority-4)' },
+    ];
 
     let listOptions = $derived.by(() => {
         const todos = calendarsForComponent(calendars, 'VTODO');
@@ -77,9 +86,9 @@
         updateTask(task.id, [{ field: 'status', value }]);
     }
 
-    function handlePriorityChange(value: number): void {
-        const clamped = Math.max(0, Math.min(4, value));
-        if (isTaskPriority(clamped)) updateTask(task.id, [{ field: 'priority', value: clamped }]);
+    function handlePriorityChange(raw: string): void {
+        const value = Number(raw);
+        if (isTaskPriority(value)) updateTask(task.id, [{ field: 'priority', value }]);
     }
 
     function handleDateTimeChange(field: 'start' | 'due', value: string | null): void {
@@ -129,12 +138,10 @@
 </InspectorField>
 
 <InspectorField icon="flag" label="Priority" disabled={readOnly}>
-    <NumberInput
-        min={0}
-        max={4}
-        value={task.priority ?? DEFAULT_TASK_PRIORITY}
+    <SegmentedControl
+        value={String(task.priority ?? DEFAULT_TASK_PRIORITY)}
         onchange={handlePriorityChange}
-        variant="bare"
+        options={PRIORITY_OPTIONS}
         disabled={readOnly}
         ariaLabel="Priority"
     />

@@ -26,6 +26,8 @@
         onAddEvent,
         onToggleTask,
         calendars = [],
+        nowMs = Date.now(),
+        weekend = false,
     }: {
         date: Date;
         today: Date;
@@ -39,6 +41,8 @@
         onAddEvent?: (d: Date, start: number, end: number) => Promise<string | undefined>;
         onToggleTask?: (taskId: string) => void;
         calendars?: AppCalendar[];
+        nowMs?: number;
+        weekend?: boolean;
     } = $props();
 
     let startMinute = $derived(startHour * MINUTES_IN_HOUR);
@@ -149,6 +153,7 @@
 
 <div
     class="day-grid"
+    class:is-weekend={weekend}
     bind:this={containerRef}
     style="
         position: relative;
@@ -177,6 +182,7 @@
             selected={event.id === selectedEventId}
             readOnly={readOnlyEventIds.has(event.id)}
             {calendars}
+            {nowMs}
             onResize={(ev, s, e) => emitTimeRange(ev, s, e, onResizeEvent)}
             onMove={(ev, s, e) => emitTimeRange(ev, s, e, onMoveEvent)}
             {onEventClick}

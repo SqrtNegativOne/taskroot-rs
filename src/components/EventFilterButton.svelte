@@ -20,7 +20,7 @@
 
     const calendarOptions = $derived(calendarsForComponent(calendars, 'VEVENT')
         .map(calendar => ({ label: calendar.summary || calendar.id, value: calendar.id })));
-    const visibilityCount = $derived(Number(visibility?.hideFrequentRecurring ?? false) + Number(visibility?.hideTimed ?? false) + Number(visibility?.hideDoneTasks ?? false));
+    const visibilityCount = $derived(Number(visibility?.hideFrequentRecurring ?? false) + Number(visibility?.hideTimed ?? false) + Number(visibility?.hideCompletedAndCancelled ?? false));
 
     const filterColumns = EVENT_FILTER_COLUMNS.map(({ id, label, filterType }) => ({ id, label, filterType }));
     const statusOptions = ['confirmed', 'tentative', 'cancelled']
@@ -53,8 +53,8 @@
                     Hide timed events
                 </label>
                 <label>
-                    <input type="checkbox" bind:checked={visibility.hideDoneTasks} />
-                    Hide completed tasks
+                    <input type="checkbox" bind:checked={visibility.hideCompletedAndCancelled} />
+                    Hide completed and cancelled events
                 </label>
             </div>
         {/if}

@@ -100,6 +100,43 @@ describe('DayTimeline infinite horizontal scroll', () => {
     });
 });
 
+describe('DayTimeline sidebar fixed day', () => {
+    beforeEach(() => {
+        tauri.reset();
+        tauri.stubCommandValue('query_event_instances', []);
+        tauri.stubCommandValue('get_active_calendars', []);
+        tauri.stubCommandValue('get_ui_state', undefined);
+    });
+
+    it('renders only the current day and never scrolls horizontally', async () => {
+        const host = document.createElement('div');
+        host.style.width = '328px';
+        host.style.height = '400px';
+        document.body.appendChild(host);
+
+        try {
+            const { container } = render(DayTimeline, {
+                target: host,
+                props: { variant: 'sidebar' },
+            });
+
+            await waitFor(() => {
+                const cells = container.querySelectorAll('.day-head-cell');
+                expect(cells).toHaveLength(1);
+                expect(cells[0]?.getAttribute('data-day')).toBe(ymd(new Date()));
+            });
+
+            const scroller = container.querySelector<HTMLElement>('.day-scroll')!;
+            expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+            expect(screen.queryByRole('button', { name: 'Previous day' })).toBeNull();
+            expect(screen.queryByRole('button', { name: 'View columns' })).toBeNull();
+            expect(screen.getByRole('button', { name: 'Filter' })).toBeTruthy();
+        } finally {
+            host.remove();
+        }
+    });
+});
+
 const nestedFilters: FilterGroup<AppEventFilter> = { operator: 'and', children: [
     { kind: 'condition', filter: { column: 'remoteCollectionId', operator: 'is', value: ['events'] } },
     { kind: 'group', ...filterGroup<AppEventFilter>([

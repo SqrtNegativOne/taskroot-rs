@@ -24,7 +24,7 @@ async function openFilters() {
     return {
         recurring: screen.getByRole('checkbox', { name: 'Hide daily or weekly recurring events' }),
         timed: screen.getByRole('checkbox', { name: 'Hide timed events' }),
-        done: screen.getByRole('checkbox', { name: 'Hide completed tasks' }),
+        done: screen.getByRole('checkbox', { name: 'Hide completed and cancelled events' }),
     };
 }
 
@@ -110,7 +110,7 @@ describe('DateGrid visibility filters', () => {
         await fireEvent.click(timed);
         mounted.unmount();
         await waitFor(() => {
-            expect(stored.get(persistedKeys.dateGridVisibility)).toEqual({ hideFrequentRecurring: false, hideTimed: true, hideDoneTasks: false });
+            expect(stored.get(persistedKeys.dateGridVisibility)).toEqual({ hideFrequentRecurring: false, hideTimed: true, hideCompletedAndCancelled: false });
         });
         render(DateGrid);
         await screen.findByText('One-off all day');
@@ -133,7 +133,7 @@ describe('DateGrid visibility filters', () => {
     });
 });
 
-describe('DateGrid done-task hiding', () => {
+describe('DateGrid completed and cancelled hiding', () => {
     beforeEach(() => {
         tauri.reset();
         const start = startOfWeek(new Date());
@@ -142,25 +142,33 @@ describe('DateGrid done-task hiding', () => {
         tauri.stubCommandValue('get_ui_state', undefined);
         tauri.stubCommandValue('query_event_instances', [
             makeInstance({ id: 'planned-done', title: 'Planned done', taskId: 't1', taskStatus: 'done', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 1)) } }),
+            makeInstance({ id: 'planned-cancelled', title: 'Planned cancelled', taskId: 't3', taskStatus: 'cancelled', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 1)) } }),
+            makeInstance({ id: 'cancelled-event', title: 'Cancelled event', status: 'cancelled', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 1)) } }),
             makeInstance({ id: 'planned-todo', title: 'Planned todo', taskId: 't2', taskStatus: 'todo', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 1)) } }),
             makeInstance({ id: 'plain', title: 'Plain event', timing: { kind: 'allDay', startDate, endDateExclusive: ymd(addDays(start, 1)) } }),
         ]);
         tauri.stubCommandValue('query_task_dates', [
             makeTaskDateInstance({ taskId: 't1', kind: 'due', title: 'Done marker', status: 'done', timing: { kind: 'allDay', date: ymd(addDays(start, 2)) } }),
+            makeTaskDateInstance({ taskId: 't3', kind: 'due', title: 'Cancelled marker', status: 'cancelled', timing: { kind: 'allDay', date: ymd(addDays(start, 3)) } }),
             makeTaskDateInstance({ taskId: 't2', kind: 'due', title: 'Open marker', status: 'todo', timing: { kind: 'allDay', date: ymd(addDays(start, 1)) } }),
         ]);
     });
 
-    it('hides done planned events and done task markers only after opting in', async () => {
+    it('hides completed and cancelled events and task markers only after opting in', async () => {
         render(DateGrid);
         expect(await screen.findByText('Planned done')).toBeTruthy();
         expect(await screen.findByText('Done marker')).toBeTruthy();
+        expect(await screen.findByText('Cancelled event')).toBeTruthy();
+        expect(await screen.findByText('Cancelled marker')).toBeTruthy();
 
         const { done } = await openFilters();
         await fireEvent.click(done);
 
         expect(screen.queryByText('Planned done')).toBeNull();
         expect(screen.queryByText('Done marker')).toBeNull();
+        expect(screen.queryByText('Planned cancelled')).toBeNull();
+        expect(screen.queryByText('Cancelled event')).toBeNull();
+        expect(screen.queryByText('Cancelled marker')).toBeNull();
         expect(screen.getByText('Planned todo')).toBeTruthy();
         expect(screen.getByText('Plain event')).toBeTruthy();
         expect(screen.getByText('Open marker')).toBeTruthy();
@@ -526,6 +534,79 @@ describe('DateGrid view menu', () => {
 
             expect(screen.getByRole('button', { name: 'month' })).toBeTruthy();
         } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('DateGrid event due icons', () => {
+    beforeEach(() => {
+        tauri.reset();
+        tauri.stubCommandValue('get_active_calendars', calendars);
+        tauri.stubCommandValue('get_ui_state', undefined);
+        tauri.stubCommandValue('query_task_dates', []);
+    });
+
+    it('renders the due icon in white for events due today and red for events due on earlier days', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 9, 15, 0, 0));
+        document.documentElement.style.setProperty('--p0', 'rgb(238, 135, 149)');
+
+        try {
+            const todayPastStart = new Date(2026, 11, 9, 10, 0, 0).toISOString();
+            const todayPastEnd = new Date(2026, 11, 9, 11, 0, 0).toISOString();
+            const todayFutureStart = new Date(2026, 11, 9, 16, 0, 0).toISOString();
+            const todayFutureEnd = new Date(2026, 11, 9, 17, 0, 0).toISOString();
+            const yesterdayStart = new Date(2026, 11, 8, 10, 0, 0).toISOString();
+            const yesterdayEnd = new Date(2026, 11, 8, 11, 0, 0).toISOString();
+
+            tauri.stubCommandValue('query_event_instances', [
+                makeInstance({
+                    id: 'due-today',
+                    title: 'Due earlier today',
+                    taskId: 'task-today',
+                    taskStatus: 'todo',
+                    timing: { kind: 'timed', start: todayPastStart, end: todayPastEnd },
+                }),
+                makeInstance({
+                    id: 'due-yesterday',
+                    title: 'Due yesterday',
+                    taskId: 'task-yesterday',
+                    taskStatus: 'todo',
+                    timing: { kind: 'timed', start: yesterdayStart, end: yesterdayEnd },
+                }),
+                makeInstance({
+                    id: 'upcoming-today',
+                    title: 'Upcoming today',
+                    taskId: 'task-upcoming',
+                    taskStatus: 'todo',
+                    timing: { kind: 'timed', start: todayFutureStart, end: todayFutureEnd },
+                }),
+                makeInstance({
+                    id: 'plain-past-today',
+                    title: 'Plain past today',
+                    timing: { kind: 'timed', start: todayPastStart, end: todayPastEnd },
+                }),
+            ]);
+
+            render(DateGrid);
+
+            const dueTodayRow = (await screen.findByText('Due earlier today')).closest('.day-cell-event') as HTMLElement;
+            const dueYesterdayRow = screen.getByText('Due yesterday').closest('.day-cell-event') as HTMLElement;
+            const upcomingTodayRow = screen.getByText('Upcoming today').closest('.day-cell-event') as HTMLElement;
+            const plainPastTodayRow = screen.getByText('Plain past today').closest('.day-cell-event') as HTMLElement;
+
+            const todayIcon = dueTodayRow.querySelector('.day-cell-event-title svg');
+            const yesterdayIcon = dueYesterdayRow.querySelector('.day-cell-event-title svg');
+
+            expect(todayIcon).not.toBeNull();
+            expect(yesterdayIcon).not.toBeNull();
+            expect(getComputedStyle(todayIcon!).color).toBe('rgb(255, 255, 255)');
+            expect(getComputedStyle(yesterdayIcon!).color).toBe('rgb(238, 135, 149)');
+            expect(upcomingTodayRow.querySelector('.day-cell-event-title svg')).toBeNull();
+            expect(plainPastTodayRow.querySelector('.day-cell-event-title svg')).toBeNull();
+        } finally {
+            document.documentElement.style.removeProperty('--p0');
             vi.useRealTimers();
         }
     });

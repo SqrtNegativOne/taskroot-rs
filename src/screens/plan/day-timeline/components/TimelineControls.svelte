@@ -12,6 +12,7 @@
         numDays,
         setNumDays,
         keepOpen = false,
+        fixedDay = false,
     }: {
         viewDate: Date;
         today: Date;
@@ -20,6 +21,8 @@
         numDays?: number;
         setNumDays?: (n: number) => void;
         keepOpen?: boolean;
+        /** Hides day navigation and column-count controls for a single-day view. */
+        fixedDay?: boolean;
     } = $props();
 
     const CLOSE_DELAY_MS = 120;
@@ -97,32 +100,34 @@
     </button>
 
     <div class="timeline-eye-panel" inert={!open}>
-        <div class="timeline-controls-group">
-            <button
-                class="timeline-control-btn"
-                onclick={() => { setTimelineDate(addDays(viewDate, -1)); }}
-                aria-label="Previous day"
-                title="Previous day"
-            >
-                ◀
-            </button>
-            <button
-                class="timeline-control-btn"
-                onclick={() => { setTimelineDate(today); }}
-                aria-label="Today"
-                title="Today"
-            >
-                ◉
-            </button>
-            <button
-                class="timeline-control-btn"
-                onclick={() => { setTimelineDate(addDays(viewDate, 1)); }}
-                aria-label="Next day"
-                title="Next day"
-            >
-                ▶
-            </button>
-        </div>
+        {#if !fixedDay}
+            <div class="timeline-controls-group">
+                <button
+                    class="timeline-control-btn"
+                    onclick={() => { setTimelineDate(addDays(viewDate, -1)); }}
+                    aria-label="Previous day"
+                    title="Previous day"
+                >
+                    ◀
+                </button>
+                <button
+                    class="timeline-control-btn"
+                    onclick={() => { setTimelineDate(today); }}
+                    aria-label="Today"
+                    title="Today"
+                >
+                    ◉
+                </button>
+                <button
+                    class="timeline-control-btn"
+                    onclick={() => { setTimelineDate(addDays(viewDate, 1)); }}
+                    aria-label="Next day"
+                    title="Next day"
+                >
+                    ▶
+                </button>
+            </div>
+        {/if}
 
         {#if filterMenu}
             <div class="timeline-controls-group">
@@ -130,7 +135,7 @@
             </div>
         {/if}
 
-        {#if numDays !== undefined && setNumDays}
+        {#if !fixedDay && numDays !== undefined && setNumDays}
             <div
                 class="timeline-controls-group timeline-view"
                 {@attach clickOutside(() => { showViewMenu = false; }, { enabled: showViewMenu })}

@@ -24,6 +24,7 @@
     background: var(--ev-bg, var(--bg-surface));
     border-left-color: var(--ev-color, var(--fg-muted));
 }
+.day-event.is-past { opacity: 0.55; }
 .day-event.is-done { opacity: 0.75; background: var(--bg-surface-hover); border-left-color: var(--border); }
 .day-event.is-done .day-event-title { color: var(--ev-text, var(--on-event)); text-decoration: line-through; }
 .day-event.is-done .day-event-title-text { text-decoration: line-through; }

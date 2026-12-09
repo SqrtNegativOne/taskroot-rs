@@ -5,7 +5,6 @@
 <svelte:head>
     <style>
         html, body { background: transparent !important; }
-        :root { --bg: transparent !important; }
     </style>
 </svelte:head>
 

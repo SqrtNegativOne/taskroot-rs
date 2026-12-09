@@ -166,6 +166,7 @@
   .cal-span.cont-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .cal-span.cont-after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .cal-span:hover { filter: brightness(1.15); }
+  .cal-span.is-past { opacity: 0.55; }
   .cal-span.is-readonly { opacity: 0.6; cursor: default; }
   .cal-span.is-dragging { opacity: 0.4; }
   .cal-span.is-resizing { opacity: 0.9; }
@@ -213,6 +214,8 @@
   .day-cell-event-time { color: var(--ev-secondary, var(--on-event)); flex-shrink: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
   .day-cell-event-title { overflow: clip; text-overflow: ellipsis; }
   .day-cell-event-title-text { overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+  .day-cell-event-due-icon { flex-shrink: 0; color: var(--p0); }
+  .day-cell-event-due-icon.is-today { color: var(--on-event, #fff); }
   .day-cell .day-cell-events .task-circle { border-color: currentColor; opacity: 0.6; }
   .day-cell .day-cell-events .task-circle:hover { opacity: 1; }
   .day-cell-task {

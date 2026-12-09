@@ -7,6 +7,14 @@
 .day-scroll::-webkit-scrollbar { display: none; }
 .day-cols { display: flex; flex-direction: column; min-width: min-content; }
 
+/* Sidebar pins the timeline to a single day, so it never scrolls horizontally. */
+.day-pane.is-fixed-day .day-scroll { overflow-x: hidden; }
+.day-pane.is-fixed-day .day-cols { min-width: 0; }
+.day-pane.is-fixed-day .day-head,
+.day-pane.is-fixed-day .day-row {
+    grid-template-columns: var(--day-gutter-w, 44px) minmax(0, 1fr);
+}
+
 /* Headers and day columns share the same grid tracks. */
 .day-head,
 .day-row {
@@ -44,9 +52,11 @@
     text-overflow: ellipsis;
 }
 .day-head-cell.is-today { color: var(--today); }
+.day-head-cell.is-weekend { background: color-mix(in srgb, var(--bg) 93%, #000); }
 .day-head-label { display: block; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 
 .day-grid { position: relative; width: 100%; }
+.day-grid.is-weekend { background: color-mix(in srgb, var(--bg) 93%, #000); }
 .day-hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border-soft); }
 .day-hour:first-child { border-top-color: var(--border); }
 .day-hour-half {

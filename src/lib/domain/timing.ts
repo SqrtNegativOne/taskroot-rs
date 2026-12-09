@@ -21,6 +21,20 @@ export function instanceOccursOnDay(event: EventInstance, date: Date): boolean {
 }
 
 /**
+ * Whether an instance has already ended before the instant `nowMs`.
+ *
+ * Timed instances compare their end instant; all-day instances are past once
+ * their exclusive end date is on or before today's floating date.
+ */
+export function isEventInstancePast(event: EventInstance, nowMs: number): boolean {
+    const timing = event.timing;
+    if (timing.kind === 'timed') {
+        return new Date(timing.end).getTime() <= nowMs;
+    }
+    return timing.endDateExclusive <= ymd(new Date(nowMs));
+}
+
+/**
  * Whether a task's `start`/`due` marker falls on the given local calendar day.
  *
  * Date-only markers are floating dates; timed markers compare their UTC instant

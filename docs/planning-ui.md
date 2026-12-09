@@ -41,8 +41,9 @@ expansion). All three flags default `false` and persist under
 - `hideFrequentRecurring` — matches `FREQ` in `SECONDLY`, `MINUTELY`, `HOURLY`,
   `DAILY`, `WEEKLY`, ignoring `INTERVAL` (e.g., `FREQ=WEEKLY;INTERVAL=8` is also
   hidden; monthly and yearly stay visible).
-- `hideDoneTasks` — hides planned events linked to a `done` task and drops both
-  `start` and `due` markers of completed tasks.
+- `hideCompletedAndCancelled` — hides completed and cancelled events
+  (cancelled `EventStatus`, or a linked task that is `done`/`cancelled`) and
+  drops both `start` and `due` markers of completed or cancelled tasks.
 
 ## Pointer gestures and timeline geometry
 
@@ -66,7 +67,9 @@ Paths below are under `src/screens/plan/`:
   drives horizontal infinite scrolling over a buffered sliding day window,
   sizing each day column from the viewport width divided by the chosen visible
   day count (`numDays`) while keeping the hour gutter sticky; `day-timeline/scrollSnap.ts`
-  smoothly aligns horizontal scroll gestures onto day boundaries. `day-timeline.css`
+  smoothly aligns horizontal scroll gestures onto day boundaries. The `sidebar`
+  variant pins the timeline to today's single column (no horizontal scrolling or
+  day navigation) and only persists its filter tree. `day-timeline.css`
   owns the shared header/day grid tracks and hour gutter, importing
   `timeline-events.css` (event lanes and the 24 px creation strip) and
   `timeline-controls.css` (eye menu). Previews share day-grid geometry; event

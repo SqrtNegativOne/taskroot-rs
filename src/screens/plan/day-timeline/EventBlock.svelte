@@ -7,6 +7,7 @@
         SNAP_MIN,
     } from './constants';
     import type { AppCalendar, EventInstance } from '../../../lib/domain';
+    import { isEventInstancePast } from '../../../lib/domain';
     import { resolveEventColor } from '../../../lib/eventColor';
     import { eventColorVars } from '../../../lib/themes/eventTheme.svelte';
     import { formatHhMm } from '../../../lib/time';
@@ -31,6 +32,7 @@
         onToggleTask,
         readOnly = false,
         calendars = [],
+        nowMs = Date.now(),
     }: {
         event: EventInstance;
         startMins: number;
@@ -45,6 +47,7 @@
         onToggleTask?: (taskId: string) => void;
         readOnly?: boolean;
         calendars?: AppCalendar[];
+        nowMs?: number;
     } = $props();
 
     let dragOffset = $state<number | undefined>(undefined);
@@ -52,6 +55,7 @@
 
     const title = $derived(event.title);
     const isRecurring = $derived(event.recurring);
+    const isPast = $derived(isEventInstancePast(event, nowMs));
 
     const trackPointerGesture = createPointerGestureRecognizer();
 
@@ -165,6 +169,7 @@
         class:is-ghost={isGhost}
         class:is-floating={isFloating}
         class:is-readonly={readOnly}
+        class:is-past={isPast}
         class:is-selected={selected && !isGhost}
         style="
             top: {top}px;

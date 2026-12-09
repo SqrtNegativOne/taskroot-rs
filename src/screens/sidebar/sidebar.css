@@ -34,7 +34,7 @@
     width: 0;
     min-width: 0;
     overflow: hidden;
-    background: var(--bg-glass);
+    background: color-mix(in srgb, var(--bg) 95%, transparent);
     border-left: none;
     transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;

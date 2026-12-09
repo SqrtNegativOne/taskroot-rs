@@ -18,7 +18,6 @@ export const persistedKeys = {
     dayTimelineFilters: 'ui.day_timeline.filters',
     dayTimelineNumDays: 'ui.day_timeline.num_days',
     sidebarTimelineFilters: 'ui.sidebar_timeline.filters',
-    sidebarTimelineNumDays: 'ui.sidebar_timeline.num_days',
     planTaskPaneSize: 'ui.plan.task_pane_size',
     planCalendarSplitSize: 'ui.plan.calendar_split_size',
     minitrackerPosition: 'ui.minitracker.position',

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import type { EventInstance, AppCalendar, TaskDateInstance } from '../../../lib/domain';
-    import { isCalendarReadOnly, isEventReadOnly } from '../../../lib/domain';
+    import { isCalendarReadOnly, isEventInstancePast, isEventReadOnly } from '../../../lib/domain';
     import { resolveEventColor } from '../../../lib/eventColor';
     import { eventColorVars } from '../../../lib/themes/eventTheme.svelte';
     import { formatHhMm, minutesSinceMidnight, sameDay, ymd } from '../../../lib/time';
@@ -10,6 +10,7 @@
 
     const OPACITY_FADED = 0.4;
     const OPACITY_READ_ONLY = 0.6;
+    const OPACITY_PAST = 0.55;
     const CHIP_GAP_PX = 2;
     const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -115,6 +116,10 @@
         if (!ev.taskId || ev.timing.kind !== 'timed') return false;
         return new Date(ev.timing.end).getTime() < nowMs;
     }
+
+    function isDueToday(ev: EventInstance): boolean {
+        return ev.timing.kind === 'timed' && sameDay(new Date(ev.timing.end), today);
+    }
 </script>
 
 <div
@@ -149,8 +154,10 @@
                     {@const ev = item.event}
                     {@const title = ev.title}
                     {@const isPastDue = checkPastDue(ev)}
+                    {@const dueToday = isDueToday(ev)}
                     {@const isAllDay = ev.timing.kind === 'allDay'}
                     {@const readOnly = isEventReadOnly(ev, calendars)}
+                    {@const isPastEvent = isEventInstancePast(ev, nowMs)}
 
                     <div
                         class="day-cell-event"
@@ -160,7 +167,7 @@
                         class:is-selected={ev.id === selectedEventId}
                         style="
                             cursor: {readOnly ? 'default' : 'grab'};
-                            opacity: {readOnly ? OPACITY_READ_ONLY : (dragState?.event?.id === ev.id ? OPACITY_FADED : 1)};
+                            opacity: {dragState?.event?.id === ev.id ? OPACITY_FADED : readOnly ? OPACITY_READ_ONLY : isPastEvent ? OPACITY_PAST : 1};
                             {eventColorVars(resolveEventColor(ev, calendars))}
                         "
                         onpointerdown={readOnly ? undefined : (e) => {
@@ -189,7 +196,16 @@
                         {/if}
                         <span class="day-cell-event-title" style="display: flex; align-items: center; gap: 2px;">
                             {#if isPastDue}
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink: 0; color: var(--p0);">
+                                <svg
+                                    class="day-cell-event-due-icon"
+                                    class:is-today={dueToday}
+                                    width="12"
+                                    height="12"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                >
                                     <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                                 </svg>
                             {/if}

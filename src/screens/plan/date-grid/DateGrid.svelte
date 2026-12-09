@@ -5,7 +5,7 @@
     import CalendarHeader from './CalendarHeader.svelte';
     import DayCell from './DayCell.svelte';
     import type { AppCalendar, AppTaskStatus, EventInstance, AppEventFilter, FilterGroup, TaskDateInstance } from '../../../lib/domain';
-    import { calendarsForComponent, emptyFilterGroup, isEventFilterGroup, instanceOccursOnDay, isEventReadOnly, taskDateOccursOnDay } from '../../../lib/domain';
+    import { calendarsForComponent, emptyFilterGroup, isEventFilterGroup, instanceOccursOnDay, isEventInstancePast, isEventReadOnly, taskDateOccursOnDay } from '../../../lib/domain';
     import { resolveEventColor } from '../../../lib/eventColor';
     import { eventColorVars } from '../../../lib/themes/eventTheme.svelte';
     import { isMultiDayAllDay, layoutWeekSpans, type WeekSpan } from './spanLayout';
@@ -50,7 +50,7 @@
 
     let view = $state<DateGridView>(DateGridView.ThreeWeeks);
     let filters = $state<FilterGroup<AppEventFilter>>(emptyFilterGroup());
-    let visibility = $state<EventVisibility>({ hideFrequentRecurring: false, hideTimed: false, hideDoneTasks: false });
+    let visibility = $state<EventVisibility>({ hideFrequentRecurring: false, hideTimed: false, hideCompletedAndCancelled: false });
     let cellsRef = $state<HTMLDivElement | null>(null);
     const now = useNow(60_000);
     let today = $derived(new Date(now.ms));
@@ -106,8 +106,8 @@
     let events = $derived((eventsQuery.data ?? []).filter(event => isEventVisible(event, visibility)));
     let calendars = $derived(calendarsForComponent(allCalendars, 'VEVENT'));
     let taskCalendars = $derived(calendarsForComponent(allCalendars, 'VTODO'));
-    let taskMarkers = $derived(visibility.hideDoneTasks
-        ? (taskDatesQuery.data ?? []).filter(marker => marker.status !== 'done')
+    let taskMarkers = $derived(visibility.hideCompletedAndCancelled
+        ? (taskDatesQuery.data ?? []).filter(marker => marker.status !== 'done' && marker.status !== 'cancelled')
         : (taskDatesQuery.data ?? []));
 
     let isSingleWeek = $derived(view === DateGridView.OneWeek);
@@ -255,6 +255,7 @@
                             class:cont-before={span.continuesBefore}
                             class:cont-after={span.continuesAfter}
                             class:is-readonly={readOnly}
+                            class:is-past={isEventInstancePast(span.instance, now.ms)}
                             class:is-dragging={dragState?.event?.id === span.instance.id}
                             class:is-resizing={!!preview}
                             class:is-selected={span.instance.id === selectedEventId}

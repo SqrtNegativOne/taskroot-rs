@@ -121,6 +121,30 @@ describe('InspectorPane pending creation', () => {
         });
     });
 
+    it('edits task priority through segmented buttons, using ε for no priority', async () => {
+        const task: AppTask = { id: 'task-1', title: 'Write docs', priority: 2 };
+        tauri.stubCommandValue('query_tasks', [task]);
+        render(InspectorPane, {
+            props: {
+                inspectorState: { type: 'task', id: task.id },
+                onClose: vi.fn(),
+            },
+        });
+
+        expect(
+            (await screen.findByRole('button', { name: 'Medium priority' })).getAttribute('aria-pressed'),
+        ).toBe('true');
+
+        await fireEvent.click(screen.getByRole('button', { name: 'No priority' }));
+
+        await waitFor(() => {
+            expect(invokedArgs('update_task')).toEqual({
+                id: 'task-1',
+                patches: [{ field: 'priority', value: 0 }],
+            });
+        });
+    });
+
     afterEach(() => {
         vi.useRealTimers();
     });
