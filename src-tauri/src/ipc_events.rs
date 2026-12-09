@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
 
+use crate::features::calendar::{StoreLoadStatus, UndoState};
 use crate::features::stopwatch::StopwatchState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -77,3 +78,9 @@ pub struct ScreenEffect;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct LauncherNavigate(pub String);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct StoreStatusChanged(pub StoreLoadStatus);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct UndoStateChanged(pub UndoState);

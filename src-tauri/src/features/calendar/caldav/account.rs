@@ -12,11 +12,13 @@ mod calendars;
 mod credentials;
 mod leases;
 mod management;
+mod refresh;
 mod service;
 mod storage;
 
 pub use credentials::{CredentialStore, KeychainCredentials, PASSWORD_ENV};
 pub use leases::{AccountScope, ClientLease};
+pub use refresh::RefreshProgress;
 pub use service::AccountService;
 pub use storage::{AccountRepository, JsonAccountRepository};
 

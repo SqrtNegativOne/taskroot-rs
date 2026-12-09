@@ -136,6 +136,7 @@ pub async fn remove_account(app: AppHandle, account_id: String) -> Result<(), Ap
 }
 
 fn emit_account_changed(app: &AppHandle, account_changed: bool) {
+    super::session::set_load_status(app, crate::features::calendar::StoreLoadStatus::Ready);
     if account_changed {
         let _ = AccountChanged.emit(app);
     }

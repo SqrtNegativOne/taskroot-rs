@@ -60,7 +60,7 @@ pub async fn apply_time_spent_credits(
         };
         let prev_secs = prev_opt.unwrap_or(0).max(0);
         let next = prev_secs.saturating_add(*added_secs);
-        if let Err(error) = ops::update_task(
+        if let Err(error) = ops::update_task_unrecorded(
             state,
             client,
             task_id,

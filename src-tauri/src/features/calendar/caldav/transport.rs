@@ -153,6 +153,7 @@ impl Response {
 }
 
 /// A `CalDAV` client bound to one server and one set of Basic credentials.
+#[derive(Clone)]
 pub struct CalDavClient {
     http: reqwest::Client,
     base_url: Url,

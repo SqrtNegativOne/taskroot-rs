@@ -3,11 +3,13 @@
 use crate::error::AppError;
 use crate::features::calendar::caldav::client::CalDavClient;
 use crate::features::calendar::domain::{AppEvent, CalendarDateTime, EventScope};
+use crate::features::calendar::history::{HistoryChange, HistoryEntry};
 use crate::features::calendar::ics;
 
 use super::super::model::{Resource, Store};
 use super::super::state::StoreState;
 use super::events::selected_occurrence;
+use super::tasks::short_label;
 use super::{
     apply_resource_removal, delete_with_conflict_retry, ensure_source_writable,
     put_with_conflict_retry, resolve_master, UpdateGuard,
@@ -16,22 +18,20 @@ use super::{
 enum DeletePlan {
     PutRewritten {
         resource: Resource,
+        title: String,
         raw: String,
         base_revision: u64,
         master_id: Option<String>,
     },
     DeleteWhole {
         resource: Resource,
+        title: String,
         base_revision: u64,
     },
 }
 
-/// Delete a recurring event's occurrences according to `scope`, without holding
-/// the store lock during network I/O.
-///
-/// [`EventScope::All`] removes the whole series, [`EventScope::This`] excludes
-/// only `occurrence_start` (and drops the exception row when that is what was
-/// selected), and [`EventScope::Following`] ends the rule just before it.
+/// Delete a recurring event's occurrences according to `scope` under the store
+/// write lock and record undo history.
 ///
 /// # Errors
 ///
@@ -43,22 +43,42 @@ pub async fn delete_event(
     scope: EventScope,
     occurrence_start: Option<CalendarDateTime>,
 ) -> Result<(), AppError> {
+    let _write_guard = state.lock_writes().await;
+    if let Some((title, change)) =
+        delete_event_unlocked(state, client, id, scope, occurrence_start).await?
+    {
+        state.record_history(HistoryEntry::new(
+            format!("Delete event \"{}\"", short_label(&title)),
+            vec![change],
+        ));
+    }
+    Ok(())
+}
+
+pub(super) async fn delete_event_unlocked(
+    state: &StoreState,
+    client: &CalDavClient,
+    id: &str,
+    scope: EventScope,
+    occurrence_start: Option<CalendarDateTime>,
+) -> Result<Option<(String, HistoryChange)>, AppError> {
     let plan = state
         .read(|store| plan_delete(store, id, scope, occurrence_start))
         .await?;
 
     let Some(plan) = plan else {
-        return Ok(());
+        return Ok(None);
     };
 
     match plan {
         DeletePlan::PutRewritten {
             resource,
+            title,
             raw,
             base_revision,
             master_id,
         } => {
-            put_with_conflict_retry(
+            let outcome = put_with_conflict_retry(
                 state,
                 client,
                 &resource,
@@ -76,10 +96,21 @@ pub async fn delete_event(
                     .ok_or_else(|| AppError::NotFound(format!("event {id}")))
                 },
             )
-            .await
+            .await?;
+            Ok(Some((
+                title,
+                HistoryChange::ResourceUpdate {
+                    href: resource.href,
+                    collection: resource.collection,
+                    before_raw: resource.raw,
+                    after_raw: outcome.raw,
+                    expected_etag: outcome.etag,
+                },
+            )))
         }
         DeletePlan::DeleteWhole {
             resource,
+            title,
             base_revision,
         } => {
             let deleted_etag = delete_with_conflict_retry(client, &resource).await?;
@@ -96,7 +127,15 @@ pub async fn delete_event(
                     );
                 })
                 .await;
-            Ok(())
+            Ok(Some((
+                title,
+                HistoryChange::ResourceDelete {
+                    href: resource.href,
+                    collection: resource.collection,
+                    before_raw: resource.raw,
+                    expected_etag: None,
+                },
+            )))
         }
     }
 }
@@ -114,16 +153,19 @@ fn plan_delete(
     let base_revision = store.revision();
     let master = resolve_master(store, &event);
     let master_id = master.as_ref().map(|item| item.id.to_string());
+    let title = event.title.clone();
 
     match rewrite_for_delete(&resource, &event, master.as_ref(), scope, occurrence_start)? {
         Some(raw) => Ok(Some(DeletePlan::PutRewritten {
             resource,
+            title,
             raw,
             base_revision,
             master_id,
         })),
         None => Ok(Some(DeletePlan::DeleteWhole {
             resource,
+            title,
             base_revision,
         })),
     }

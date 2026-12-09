@@ -15,12 +15,16 @@
         calendars,
         onClose,
         onConverted,
+        onDraftCommitted,
     }: {
         inspectorState?: InspectorTarget;
         calendars?: AppCalendar[];
         onClose: () => void;
         onConverted?: (target: InspectorTarget) => void;
+        onDraftCommitted?: (target: InspectorTarget) => void;
     } = $props();
+
+    let paneRef = $state<HTMLDivElement | null>(null);
 
     const inspector = createInspectorState(
         () => inspectorState,
@@ -33,7 +37,21 @@
             onClose();
         },
         () => calendars,
+        (task) => {
+            onDraftCommitted?.({ type: 'task', id: task.id, draft: task });
+        },
     );
+
+    function closeInspector(): void {
+        if (
+            document.activeElement instanceof HTMLElement &&
+            paneRef?.contains(document.activeElement)
+        ) {
+            document.activeElement.blur();
+        }
+        inspector.flushDraftBeforeClose();
+        onClose();
+    }
 
     const currentTask = $derived(inspector.currentTask);
     const currentEvent = $derived(inspector.currentEvent);
@@ -52,7 +70,7 @@
                 return;
             }
             e.preventDefault();
-            onClose();
+            closeInspector();
         }
 
         document.addEventListener('keydown', handleKeyDown);
@@ -61,10 +79,11 @@
 </script>
 
 <div
+    bind:this={paneRef}
     class="inspector-pane"
     class:is-open={currentItem !== undefined}
     aria-hidden={currentItem === undefined}
-    {@attach clickOutside(() => { onClose(); }, {
+    {@attach clickOutside(() => { closeInspector(); }, {
         enabled: Boolean(inspectorState) && !inspector.recurringModalOpen,
         shouldIgnore: hasOpenPopover,
     })}
@@ -76,6 +95,7 @@
                     value={currentItem.title}
                     onchange={inspector.handleTitleChange}
                     disabled={isReadOnly}
+                    isNew={inspector.isNewTask}
                     quickEdit={currentTask && !isReadOnly ? {
                         calendars: inspector.calendars,
                         onCommit: inspector.handleTaskQuickEdit,

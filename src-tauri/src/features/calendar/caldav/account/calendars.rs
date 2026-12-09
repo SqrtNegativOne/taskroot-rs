@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::features::calendar::domain::Color;
+use crate::features::calendar::history::{HistoryChange, HistoryEntry};
 use crate::features::calendar::store::{Store, StoreState};
 
 use super::super::discovery;
@@ -46,7 +47,7 @@ impl AccountService {
             .await
     }
 
-    /// Rename a writable collection on the active account.
+    /// Rename a writable collection on the active account and record undo history.
     ///
     /// # Errors
     ///
@@ -59,9 +60,40 @@ impl AccountService {
         href: &str,
         display_name: &str,
     ) -> Result<(), AppError> {
+        let previous = self.rename_calendar_inner(state, href, display_name).await?;
+        let next = display_name.trim().to_string();
+        if previous != next {
+            state.record_history(HistoryEntry::new(
+                format!("Rename list \"{previous}\" to \"{next}\""),
+                vec![HistoryChange::CalendarRename {
+                    href: href.to_string(),
+                    before_name: previous,
+                    after_name: next,
+                }],
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn rename_calendar_unrecorded(
+        &self,
+        state: &StoreState,
+        href: &str,
+        display_name: &str,
+    ) -> Result<(), AppError> {
+        self.rename_calendar_inner(state, href, display_name).await?;
+        Ok(())
+    }
+
+    async fn rename_calendar_inner(
+        &self,
+        state: &StoreState,
+        href: &str,
+        display_name: &str,
+    ) -> Result<String, AppError> {
         let name = require_name(display_name)?;
         let _guard = self.gate.write().await;
-        state.read(|store| ensure_writable(store, href)).await?;
+        let previous = state.read(|store| ensure_writable(store, href)).await?;
         let mut registry = self.repository.read()?;
         let profile = registry.active().ok_or_else(no_account)?.clone();
         let client = self.profile_client(&profile)?;
@@ -73,10 +105,11 @@ impl AccountService {
             calendar.display_name = name;
         }
         self.commit_calendars(&mut registry, &profile.id, state, calendars, None)
-            .await
+            .await?;
+        Ok(previous.display_name)
     }
 
-    /// Set (or clear, with `None`) a writable collection's colour.
+    /// Set (or clear, with `None`) a writable collection's colour and record undo history.
     ///
     /// # Errors
     ///
@@ -89,11 +122,43 @@ impl AccountService {
         href: &str,
         color: Option<String>,
     ) -> Result<(), AppError> {
+        let previous = self
+            .set_calendar_color_inner(state, href, color.clone())
+            .await?;
+        if previous.color != color {
+            state.record_history(HistoryEntry::new(
+                format!("Change colour of \"{}\"", previous.display_name),
+                vec![HistoryChange::CalendarColor {
+                    href: href.to_string(),
+                    before_color: previous.color,
+                    after_color: color,
+                }],
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn set_calendar_color_unrecorded(
+        &self,
+        state: &StoreState,
+        href: &str,
+        color: Option<String>,
+    ) -> Result<(), AppError> {
+        self.set_calendar_color_inner(state, href, color).await?;
+        Ok(())
+    }
+
+    async fn set_calendar_color_inner(
+        &self,
+        state: &StoreState,
+        href: &str,
+        color: Option<String>,
+    ) -> Result<CalendarInfo, AppError> {
         if let Some(color) = color.as_deref() {
             Color::try_from(color.to_string()).map_err(AppError::InvalidInput)?;
         }
         let _guard = self.gate.write().await;
-        state.read(|store| ensure_writable(store, href)).await?;
+        let previous = state.read(|store| ensure_writable(store, href)).await?;
         let mut registry = self.repository.read()?;
         let profile = registry.active().ok_or_else(no_account)?.clone();
         let client = self.profile_client(&profile)?;
@@ -104,7 +169,8 @@ impl AccountService {
             calendar.color = color;
         }
         self.commit_calendars(&mut registry, &profile.id, state, calendars, None)
-            .await
+            .await?;
+        Ok(previous)
     }
 
     /// Delete a writable collection and every resource in it.
@@ -133,7 +199,9 @@ impl AccountService {
             })
             .await;
         self.commit_calendars(&mut registry, &profile.id, state, calendars, Some(href))
-            .await
+            .await?;
+        state.prune_history_collection(href);
+        Ok(())
     }
 
     async fn commit_calendars(
@@ -170,9 +238,9 @@ fn require_name(display_name: &str) -> Result<&str, AppError> {
     Ok(name)
 }
 
-fn ensure_writable(store: &Store, href: &str) -> Result<(), AppError> {
+fn ensure_writable(store: &Store, href: &str) -> Result<CalendarInfo, AppError> {
     match store.calendar(href) {
-        Some(calendar) if calendar.writable => Ok(()),
+        Some(calendar) if calendar.writable => Ok(calendar.clone()),
         Some(_) => Err(AppError::InvalidInput("That list is read-only".to_string())),
         None => Err(AppError::NotFound(format!("No list at {href}"))),
     }

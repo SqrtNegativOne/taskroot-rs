@@ -94,8 +94,35 @@ describe('EventBlock geometry', () => {
 
         const topHandle = container.querySelector<HTMLElement>('.day-event-handle-top')!;
         await fireEvent.pointerDown(topHandle, { button: 0, clientY: 200 });
+        window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 140 }));
         window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 20 }));
+        expect(onResize).not.toHaveBeenCalled();
         window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 20 }));
-        expect(onResize).toHaveBeenCalledWith(event, 6 * 60, 8 * 60);
+        expect(onResize).toHaveBeenCalledExactlyOnceWith(event, 6 * 60, 8 * 60);
+    });
+
+    it('previews bottom-edge resize locally and skips commit when returned to original duration', async () => {
+        const onResize = vi.fn();
+        const event = makeInstance();
+        const { container } = render(EventBlock, {
+            props: {
+                event,
+                startMins: 9 * 60,
+                endMins: 10 * 60,
+                lane: 0,
+                lanes: 1,
+                onResize,
+            },
+        });
+
+        const bottomHandle = container.querySelector<HTMLElement>('.day-event-handle-bottom')!;
+        await fireEvent.pointerDown(bottomHandle, { button: 0, clientY: 100 });
+        window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 100 + PIXELS_PER_HOUR }));
+        expect(onResize).not.toHaveBeenCalled();
+        expect(await screen.findByText('09:00 – 11:00')).toBeTruthy();
+
+        window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 100 }));
+        window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 100 }));
+        expect(onResize).not.toHaveBeenCalled();
     });
 });

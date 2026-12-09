@@ -1,13 +1,15 @@
-//! The one-shot pull: fetch every collection and replace the resource map.
+//! Parallel collection pull: fetch every collection concurrently and apply
+//! either atomically (warm refresh) or progressively (cold startup).
 
+use tokio::task::JoinSet;
+
+use crate::error::AppError;
 use crate::features::calendar::caldav::client::CalDavClient;
 use crate::features::calendar::caldav::model::CalendarInfo;
-use crate::error::AppError;
 
 use super::super::model::Store;
 
-/// One collection's fetched resources, held outside the store lock until the
-/// whole load succeeded.
+/// One collection's fetched resources, held outside the store lock until ready.
 pub struct FetchedCollection {
     pub href: String,
     pub resources: Vec<crate::features::calendar::caldav::xml::MultiGetResource>,
@@ -25,7 +27,8 @@ pub fn apply(store: &mut Store, fetched: Fetched) {
     apply_full_load(store, fetched.collections);
 }
 
-/// Fetch every collection without touching the store.
+/// Fetch every collection concurrently without touching the store, preserving
+/// the original `calendars` ordering in the result.
 ///
 /// # Errors
 ///
@@ -35,22 +38,55 @@ pub async fn fetch_collections(
     client: &CalDavClient,
     calendars: &[CalendarInfo],
 ) -> Result<Vec<FetchedCollection>, AppError> {
-    let mut fetched = Vec::with_capacity(calendars.len());
-    for calendar in calendars {
-        let resources = client.fetch_resources(&calendar.href).await?;
-        fetched.push(FetchedCollection {
-            href: calendar.href.clone(),
-            resources,
+    if calendars.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut set = JoinSet::new();
+    for (idx, calendar) in calendars.iter().enumerate() {
+        let client = client.clone();
+        let href = calendar.href.clone();
+        set.spawn(async move {
+            let resources = client.fetch_resources(&href).await?;
+            Ok::<_, AppError>((idx, FetchedCollection { href, resources }))
         });
     }
-    Ok(fetched)
+
+    let mut slots: Vec<Option<FetchedCollection>> = (0..calendars.len()).map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        let (idx, collection) = joined
+            .map_err(|error| AppError::Internal(format!("Collection fetch task panicked: {error}")))??;
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(collection);
+        }
+    }
+
+    Ok(slots.into_iter().flatten().collect())
 }
 
 /// Replace the store contents with a fully fetched set of collections.
 pub fn apply_full_load(store: &mut Store, fetched: Vec<FetchedCollection>) {
     store.clear_resources();
     for collection in fetched {
-        apply_fetched(store, &collection.href, collection.resources);
+        apply_collection_resources(store, collection);
+    }
+}
+
+/// Merge one collection's fetched resources into the store (used for progressive
+/// cold-start loading and inside [`apply_full_load`]).
+pub fn apply_collection_resources(store: &mut Store, collection: FetchedCollection) {
+    for resource in collection.resources {
+        let Some(raw) = resource.calendar_data else {
+            continue;
+        };
+        if let Err(error) = store.set_resource(
+            &resource.href,
+            &collection.href,
+            resource.etag.as_deref(),
+            &raw,
+        ) {
+            eprintln!("Skipping unparseable resource {}: {error}", resource.href);
+        }
     }
 }
 
@@ -69,21 +105,4 @@ pub async fn full_load(store: &mut Store, client: &CalDavClient) -> Result<(), A
     let fetched = fetch_collections(client, &store.calendars).await?;
     apply_full_load(store, fetched);
     Ok(())
-}
-
-fn apply_fetched(
-    store: &mut Store,
-    collection: &str,
-    fetched: Vec<crate::features::calendar::caldav::xml::MultiGetResource>,
-) {
-    for resource in fetched {
-        let Some(raw) = resource.calendar_data else {
-            continue;
-        };
-        if let Err(error) =
-            store.set_resource(&resource.href, collection, resource.etag.as_deref(), &raw)
-        {
-            eprintln!("Skipping unparseable resource {}: {error}", resource.href);
-        }
-    }
 }

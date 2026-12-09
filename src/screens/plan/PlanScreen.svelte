@@ -83,17 +83,15 @@
         onSchedule: (marker, slot) => scheduleTask({ id: marker.taskId, title: marker.title }, slot),
     });
 
-    async function onAddTask(defaults?: Partial<AppTask>) {
+    function onAddTask(defaults?: Partial<AppTask>) {
         const newTask: AppTask = {
             id: crypto.randomUUID(),
-            title: 'New Task',
+            title: defaults?.title ?? '',
             ...defaults,
             status: defaults?.status ?? 'todo',
             priority: defaults?.priority ?? DEFAULT_TASK_PRIORITY,
         };
-        inspectorState = { type: 'task', id: newTask.id, draft: newTask };
-        const result = await store.mutate('Failed to create task', () => commands.createTask(newTask));
-        if (result.isErr() && inspectorState?.id === newTask.id) inspectorState = undefined;
+        inspectorState = { type: 'task', id: newTask.id, draft: newTask, isNew: true };
     }
 
     function onDeleteTask(id: string) {
@@ -211,6 +209,9 @@
             {calendars}
             onClose={() => { inspectorState = undefined; }}
             onConverted={(target) => { inspectorState = target; }}
+            onDraftCommitted={(target) => {
+                if (inspectorState?.id === target.id) inspectorState = target;
+            }}
         />
 
         <RecurringActionModal

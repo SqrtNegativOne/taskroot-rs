@@ -7,16 +7,18 @@ use crate::features::calendar::domain::{
     apply_event_patches, AppEvent, CalendarDateTime, CollectionId, EventId, EventPatch, EventScope,
     RemoteId,
 };
+use crate::features::calendar::history::{HistoryChange, HistoryEntry};
 use crate::features::calendar::ics;
 
 use super::super::model::Resource;
 use super::super::state::StoreState;
+use super::tasks::short_label;
 use super::{
     apply_resource_create, collection_for, ensure_source_writable, move_resource,
     put_with_conflict_retry, require_uid, resolve_master, resource_href, writable_calendar,
 };
 
-/// Create one event resource without holding the store lock during network I/O.
+/// Create one event resource under the store write lock and record undo history.
 ///
 /// # Errors
 ///
@@ -28,6 +30,7 @@ pub async fn create_event(
     mut event: AppEvent,
     default_collection: Option<&str>,
 ) -> Result<AppEvent, AppError> {
+    let _write_guard = state.lock_writes().await;
     let (collection, href, raw, base_revision) = state
         .read(|store| {
             let collection = collection_for(
@@ -60,14 +63,20 @@ pub async fn create_event(
             )
         })
         .await?;
+    state.record_history(HistoryEntry::new(
+        format!("Create event \"{}\"", short_label(&event.title)),
+        vec![HistoryChange::ResourceCreate {
+            href,
+            collection: collection.href,
+            after_raw: raw,
+            expected_etag: etag,
+        }],
+    ));
     Ok(event)
 }
 
-/// Apply field `patches` to one event, moving it when its calendar changed.
-///
-/// On `412 Conflict`, refetches the fresh server resource, applies only
-/// `patches` onto the freshly parsed event, and retries the `PUT` once (a second
-/// `412` is returned, never swallowed).
+/// Apply field `patches` to one event, moving it when its calendar changed,
+/// and record undo history.
 ///
 /// # Errors
 ///
@@ -81,7 +90,28 @@ pub async fn update_event(
     patches: &[EventPatch],
     default_collection: Option<&str>,
 ) -> Result<(), AppError> {
-    let (resource, target, merged, base_revision) = state
+    let _write_guard = state.lock_writes().await;
+    let (title, change) =
+        update_event_unlocked(state, client, id, patches, default_collection).await?;
+    let coalesce = format!("event:{id}");
+    state.record_history(
+        HistoryEntry::new(
+            format!("Update event \"{}\"", short_label(&title)),
+            vec![change],
+        )
+        .with_coalesce_key(coalesce),
+    );
+    Ok(())
+}
+
+pub(super) async fn update_event_unlocked(
+    state: &StoreState,
+    client: &CalDavClient,
+    id: &str,
+    patches: &[EventPatch],
+    default_collection: Option<&str>,
+) -> Result<(String, HistoryChange), AppError> {
+    let (resource, target, merged, title, base_revision) = state
         .read(|store| {
             let resource = store
                 .resource_for_event(id)
@@ -97,13 +127,13 @@ pub async fn update_event(
                 ensure_source_writable(store, &resource.collection)?;
             }
             let merged = ics::write_event_resource(&resource.raw, &event)?;
-            Ok::<_, AppError>((resource, target, merged, store.revision()))
+            Ok::<_, AppError>((resource, target, merged, event.title, store.revision()))
         })
         .await?;
 
     if target.href != resource.collection {
         let new_href = resource_href(&target.href, id);
-        return move_resource(
+        let new_etag = move_resource(
             state,
             client,
             &resource,
@@ -112,10 +142,20 @@ pub async fn update_event(
             &merged,
             base_revision,
         )
-        .await;
+        .await?;
+        let change = HistoryChange::ResourceMove {
+            old_href: resource.href,
+            old_collection: resource.collection,
+            new_href,
+            new_collection: target.href,
+            before_raw: resource.raw,
+            after_raw: merged,
+            expected_etag: new_etag,
+        };
+        return Ok((title, change));
     }
 
-    put_with_conflict_retry(
+    let outcome = put_with_conflict_retry(
         state,
         client,
         &resource,
@@ -128,7 +168,16 @@ pub async fn update_event(
             ics::write_event_resource(&fresh.raw, &fresh_event)
         },
     )
-    .await
+    .await?;
+
+    let change = HistoryChange::ResourceUpdate {
+        href: resource.href,
+        collection: resource.collection,
+        before_raw: resource.raw,
+        after_raw: outcome.raw,
+        expected_etag: outcome.etag,
+    };
+    Ok((title, change))
 }
 
 /// A requested move of one occurrence or of a whole series.
@@ -142,12 +191,7 @@ pub struct Reschedule {
     pub occurrence_start: Option<CalendarDateTime>,
 }
 
-/// Move one occurrence, or the whole series, to a new time.
-///
-/// [`EventScope::This`] writes an exception (`RECURRENCE-ID`) for the selected
-/// occurrence (or updates an existing exception row directly); [`EventScope::All`]
-/// resolves and moves the series master even when invoked from an exception row.
-/// Moving a series from one occurrence (`following`) is not supported.
+/// Move one occurrence, or the whole series, to a new time and record undo history.
 ///
 /// # Errors
 ///
@@ -159,6 +203,7 @@ pub async fn reschedule_event(
     client: &CalDavClient,
     request: Reschedule,
 ) -> Result<(), AppError> {
+    let _write_guard = state.lock_writes().await;
     let Reschedule {
         id,
         start_time,
@@ -185,7 +230,7 @@ pub async fn reschedule_event(
         ));
     }
 
-    if scope == EventScope::All {
+    let (title, change) = if scope == EventScope::All {
         let target_id = if event.recurring_event_id.is_some() {
             master
                 .ok_or_else(|| AppError::NotFound(format!("series of event {id}")))?
@@ -199,29 +244,34 @@ pub async fn reschedule_event(
             EventPatch::EndTime(end_time),
             EventPatch::IsAllDay(Some(is_all_day)),
         ];
-        return update_event(state, client, &target_id, &patches, None).await;
-    }
-
-    if !event.is_recurring() || event.recurring_event_id.is_some() {
+        update_event_unlocked(state, client, &target_id, &patches, None).await?
+    } else if !event.is_recurring() || event.recurring_event_id.is_some() {
         let patches = [
             EventPatch::StartTime(start_time),
             EventPatch::EndTime(end_time),
             EventPatch::IsAllDay(Some(is_all_day)),
         ];
-        return update_event(state, client, &id, &patches, None).await;
-    }
+        update_event_unlocked(state, client, &id, &patches, None).await?
+    } else {
+        let occurrence = selected_occurrence(&event, occurrence_start);
+        let change = write_exception(
+            state,
+            client,
+            &id,
+            occurrence,
+            start_time,
+            end_time,
+            is_all_day,
+        )
+        .await?;
+        (event.title, change)
+    };
 
-    let occurrence = selected_occurrence(&event, occurrence_start);
-    write_exception(
-        state,
-        client,
-        &id,
-        occurrence,
-        start_time,
-        end_time,
-        is_all_day,
-    )
-    .await
+    state.record_history(HistoryEntry::new(
+        format!("Reschedule \"{}\"", short_label(&title)),
+        vec![change],
+    ));
+    Ok(())
 }
 
 async fn write_exception(
@@ -232,7 +282,7 @@ async fn write_exception(
     start_time: CalendarDateTime,
     end_time: CalendarDateTime,
     is_all_day: bool,
-) -> Result<(), AppError> {
+) -> Result<HistoryChange, AppError> {
     let (resource, merged, base_revision) = state
         .read(|store| {
             let resource = store
@@ -247,7 +297,7 @@ async fn write_exception(
         })
         .await?;
 
-    put_with_conflict_retry(
+    let outcome = put_with_conflict_retry(
         state,
         client,
         &resource,
@@ -261,7 +311,15 @@ async fn write_exception(
             ics::write_event_resource(&fresh.raw, &exception)
         },
     )
-    .await
+    .await?;
+
+    Ok(HistoryChange::ResourceUpdate {
+        href: resource.href,
+        collection: resource.collection,
+        before_raw: resource.raw,
+        after_raw: outcome.raw,
+        expected_etag: outcome.etag,
+    })
 }
 
 pub(super) fn selected_occurrence(

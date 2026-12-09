@@ -10,7 +10,7 @@ pub mod query;
 pub mod state;
 
 pub use model::{Resource, ResourceItems, Store};
-pub use state::StoreState;
+pub use state::{StoreLoadStatus, StoreState};
 
 #[cfg(test)]
 mod tests;
@@ -18,3 +18,5 @@ mod tests;
 mod tests_patches;
 #[cfg(test)]
 mod tests_resilience;
+#[cfg(test)]
+mod tests_serialization;

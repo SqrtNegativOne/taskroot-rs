@@ -14,8 +14,10 @@ The CalDAV-backed task and event domain. Base feature: imports no other feature,
   [CalDAV](../../../../docs/caldav.md) and
   [iCalendar mapping](../../../../docs/icalendar-mapping.md).
 - `store/` — in-memory resource map with `id -> href` lookup indexes
-  (`model.rs`), `RwLock`-backed `StoreState` (`state.rs`), recursive query
-  engine (`query/`) and read-modify-write ops (`ops/`).
+  (`model.rs`), `RwLock` + serialized `write_lock` `StoreState` (`state.rs`),
+  recursive query engine (`query/`) and read-modify-write ops (`ops/`).
+- `history/` — session-scoped raw-ICS Undo/Redo stack (`UndoHistory`,
+  `UndoState`, `UndoOutcome`, `undo`, `redo`).
 - `session.rs` — the headless `Session` used by the CLI.
 - `occurrences.rs` & `event_query.rs` — recurrence expansion into
   `EventInstance`, and filtered projection that expands matching rows while
@@ -44,15 +46,17 @@ The CalDAV-backed task and event domain. Base feature: imports no other feature,
 
 ## Loading and writes
 
-- `AccountService::refresh` fetches outside the store lock
-  and applies under `Store::revision()`; every resource and collection mutation
-  bumps the revision. Startup retries transient `Remote` failures up to 20 times
-  (2 s delay); Refresh does not retry.
-- `store/ops/` owns conditional writes, writability preflight and scoped
-  recurring mutations. Every CalDAV write runs without holding the `StoreState`
-  read-write lock (snapshot and validate under a read lock → run network I/O
-  unlocked → re-acquire a write lock and apply under `Store::revision()` /
-  `ETag` guards). See
+- `AccountService::refresh_with_progress` fetches collections concurrently
+  outside the store lock (applying progressively on cold startup and atomically
+  under `Store::revision()` on warm refresh); every resource and collection
+  mutation bumps the revision. Startup retries transient `Remote` failures up
+  to 20 times with exponential backoff (200 ms → 2 s cap); Refresh does not
+  retry.
+- `store/ops/` owns serialized writes (`StoreState::lock_writes()`), conditional
+  writes, writability preflight, compound operations (`rename_tag`,
+  `convert_event_to_task`) and scoped recurring mutations. Every CalDAV write
+  runs without holding the `StoreState` read-write lock so read queries stay
+  unblocked while network I/O runs. See
   [CalDAV](../../../../docs/caldav.md),
   [known limitations](../../../../docs/known-limitations.md) and
   [settings](../../../../docs/settings.md).

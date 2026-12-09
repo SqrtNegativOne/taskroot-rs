@@ -7,6 +7,7 @@
 pub mod accounts;
 pub mod calendars;
 pub mod events;
+pub mod history;
 pub mod plan;
 pub mod session;
 pub mod settings;
@@ -19,7 +20,8 @@ use tauri_specta::{collect_commands, collect_events, Builder};
 use crate::error::{AppError, BackendErrorCode};
 use crate::features::stopwatch::history::{StopwatchHistoryEntry, StopwatchHistoryKind};
 use crate::ipc_events::{
-    AccountChanged, LauncherNavigate, ScreenEffect, SettingsUpdated, StopwatchUpdated, StoreUpdated,
+    AccountChanged, LauncherNavigate, ScreenEffect, SettingsUpdated, StopwatchUpdated,
+    StoreStatusChanged, StoreUpdated, UndoStateChanged,
 };
 use crate::platform::WindowLabel;
 
@@ -37,7 +39,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             events::update_event,
             events::delete_event,
             events::reschedule_event,
+            events::convert_event_to_task,
             events::get_active_calendars,
+            history::get_store_status,
+            history::get_undo_state,
+            history::undo,
+            history::redo,
             accounts::refresh_data,
             plan::query_tasks,
             plan::query_events,
@@ -82,6 +89,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             StopwatchUpdated,
             AccountChanged,
             StoreUpdated,
+            StoreStatusChanged,
+            UndoStateChanged,
             SettingsUpdated,
             ScreenEffect,
             LauncherNavigate

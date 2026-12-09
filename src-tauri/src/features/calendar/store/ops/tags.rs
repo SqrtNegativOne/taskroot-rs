@@ -5,10 +5,12 @@ use std::collections::HashSet;
 use crate::error::AppError;
 use crate::features::calendar::caldav::client::CalDavClient;
 use crate::features::calendar::domain::{EventPatch, Tag, TaskPatch};
+use crate::features::calendar::history::{HistoryChange, HistoryEntry};
 
 use super::super::model::Store;
 use super::super::state::StoreState;
-use super::{update_event, update_task};
+use super::events::update_event_unlocked;
+use super::tasks::update_task_unlocked;
 
 /// Rename one tag across every task and event in the store.
 ///
@@ -32,6 +34,7 @@ pub async fn rename_tag(
         return Ok(());
     }
 
+    let _write_guard = state.lock_writes().await;
     let (task_edits, event_edits) = state
         .read(|store| {
             let tasks: Vec<_> = store
@@ -77,13 +80,50 @@ pub async fn rename_tag(
         })
         .await?;
 
+    let mut changes = Vec::new();
     for (id, tags) in task_edits {
-        update_task(state, client, &id, &[TaskPatch::Tags(tags)], None).await?;
+        let (_, change) =
+            update_task_unlocked(state, client, &id, &[TaskPatch::Tags(tags)], None).await?;
+        push_or_fold_change(&mut changes, change);
     }
     for (id, tags) in event_edits {
-        update_event(state, client, &id, &[EventPatch::Tags(tags)], None).await?;
+        let (_, change) =
+            update_event_unlocked(state, client, &id, &[EventPatch::Tags(tags)], None).await?;
+        push_or_fold_change(&mut changes, change);
+    }
+    if !changes.is_empty() {
+        state.record_history(HistoryEntry::new(
+            format!("Rename tag \"#{from}\" to \"#{to}\""),
+            changes,
+        ));
     }
     Ok(())
+}
+
+fn push_or_fold_change(changes: &mut Vec<HistoryChange>, incoming: HistoryChange) {
+    if let HistoryChange::ResourceUpdate {
+        ref href,
+        ref after_raw,
+        ref expected_etag,
+        ..
+    } = incoming
+    {
+        if let Some(HistoryChange::ResourceUpdate {
+            after_raw: prev_after,
+            expected_etag: prev_etag,
+            ..
+        }) = changes.iter_mut().find(|existing| {
+            matches!(
+                existing,
+                HistoryChange::ResourceUpdate { href: existing_href, .. } if existing_href == href
+            )
+        }) {
+            prev_after.clone_from(after_raw);
+            prev_etag.clone_from(expected_etag);
+            return;
+        }
+    }
+    changes.push(incoming);
 }
 
 fn validate_name(name: &str) -> Result<&str, AppError> {

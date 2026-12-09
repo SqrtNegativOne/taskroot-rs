@@ -7,6 +7,7 @@
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
     import { store } from '$lib/store.svelte';
+    import { resolveUndoShortcut } from '$lib/undoShortcuts';
     import { describeAppError } from '$lib/errors';
     import { commands, events, safeInvoke } from '$lib/safeInvoke.svelte';
     import { Routes } from '$lib/routes';
@@ -102,10 +103,24 @@
             if (isMainWindow) await attachLauncherNavigation();
         };
 
+        const handleGlobalKeydown = (event: KeyboardEvent) => {
+            if (!isMainWindow) return;
+            const action = resolveUndoShortcut(event);
+            if (action === 'undo') {
+                event.preventDefault();
+                void store.undo();
+            } else if (action === 'redo') {
+                event.preventDefault();
+                void store.redo();
+            }
+        };
+        window.addEventListener('keydown', handleGlobalKeydown);
+
         void initialize();
 
         return () => {
             disposed = true;
+            window.removeEventListener('keydown', handleGlobalKeydown);
             unlistenNav?.();
         };
     });

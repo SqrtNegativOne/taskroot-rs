@@ -8,6 +8,7 @@ use crate::features::calendar::caldav::model::CalendarComponent;
 use crate::features::calendar::domain::{
     apply_task_patches, AppTask, AppTaskStatus, CollectionId, EventTiming, RemoteId, TaskPatch,
 };
+use crate::features::calendar::history::{HistoryChange, HistoryEntry};
 use crate::features::calendar::ics;
 
 use super::super::model::{Resource, Store};
@@ -18,7 +19,7 @@ use super::{
     writable_calendar, UpdateGuard,
 };
 
-/// Create one task resource without holding the store lock during network I/O.
+/// Create one task resource under the store write lock and record undo history.
 ///
 /// # Errors
 ///
@@ -27,9 +28,24 @@ use super::{
 pub async fn create_task(
     state: &StoreState,
     client: &CalDavClient,
-    mut task: AppTask,
+    task: AppTask,
     default_collection: Option<&str>,
 ) -> Result<AppTask, AppError> {
+    let _write_guard = state.lock_writes().await;
+    let (created, change) = create_task_unlocked(state, client, task, default_collection).await?;
+    state.record_history(HistoryEntry::new(
+        format!("Create task \"{}\"", short_label(&created.title)),
+        vec![change],
+    ));
+    Ok(created)
+}
+
+pub(super) async fn create_task_unlocked(
+    state: &StoreState,
+    client: &CalDavClient,
+    mut task: AppTask,
+    default_collection: Option<&str>,
+) -> Result<(AppTask, HistoryChange), AppError> {
     let (collection, href, raw, base_revision) = state
         .read(|store| {
             let collection = collection_for(
@@ -62,14 +78,17 @@ pub async fn create_task(
             )
         })
         .await?;
-    Ok(task)
+    let change = HistoryChange::ResourceCreate {
+        href,
+        collection: collection.href,
+        after_raw: raw,
+        expected_etag: etag,
+    };
+    Ok((task, change))
 }
 
-/// Apply field `patches` to one task, moving it when its collection changed.
-///
-/// On `412 Conflict`, refetches the fresh server resource, applies only
-/// `patches` onto the freshly parsed task, re-validates invariants, and retries
-/// the `PUT` once so concurrent edits to other fields survive.
+/// Apply field `patches` to one task, moving it when its collection changed,
+/// and record undo history.
 ///
 /// # Errors
 ///
@@ -83,7 +102,43 @@ pub async fn update_task(
     patches: &[TaskPatch],
     default_collection: Option<&str>,
 ) -> Result<(), AppError> {
-    let (resource, target, merged, base_revision) = state
+    let _write_guard = state.lock_writes().await;
+    let (title, change) =
+        update_task_unlocked(state, client, id, patches, default_collection).await?;
+    let coalesce = format!("task:{id}");
+    state.record_history(
+        HistoryEntry::new(format!("Update task \"{}\"", short_label(&title)), vec![change])
+            .with_coalesce_key(coalesce),
+    );
+    Ok(())
+}
+
+/// Apply field `patches` to one task under `write_lock` without recording undo
+/// history (used by automatic background writes such as stopwatch time credits).
+///
+/// # Errors
+///
+/// Same errors as [`update_task`].
+pub async fn update_task_unrecorded(
+    state: &StoreState,
+    client: &CalDavClient,
+    id: &str,
+    patches: &[TaskPatch],
+    default_collection: Option<&str>,
+) -> Result<(), AppError> {
+    let _write_guard = state.lock_writes().await;
+    update_task_unlocked(state, client, id, patches, default_collection).await?;
+    Ok(())
+}
+
+pub(super) async fn update_task_unlocked(
+    state: &StoreState,
+    client: &CalDavClient,
+    id: &str,
+    patches: &[TaskPatch],
+    default_collection: Option<&str>,
+) -> Result<(String, HistoryChange), AppError> {
+    let (resource, target, merged, title, base_revision) = state
         .read(|store| {
             let resource = store
                 .resource_for_task(id)
@@ -100,13 +155,13 @@ pub async fn update_task(
                 ensure_source_writable(store, &resource.collection)?;
             }
             let merged = ics::write_task_resource(&resource.raw, &task)?;
-            Ok::<_, AppError>((resource, target, merged, store.revision()))
+            Ok::<_, AppError>((resource, target, merged, task.title, store.revision()))
         })
         .await?;
 
     if target.href != resource.collection {
         let new_href = resource_href(&target.href, id);
-        return move_resource(
+        let new_etag = move_resource(
             state,
             client,
             &resource,
@@ -115,10 +170,20 @@ pub async fn update_task(
             &merged,
             base_revision,
         )
-        .await;
+        .await?;
+        let change = HistoryChange::ResourceMove {
+            old_href: resource.href,
+            old_collection: resource.collection,
+            new_href,
+            new_collection: target.href,
+            before_raw: resource.raw,
+            after_raw: merged,
+            expected_etag: new_etag,
+        };
+        return Ok((title, change));
     }
 
-    put_with_conflict_retry(
+    let outcome = put_with_conflict_retry(
         state,
         client,
         &resource,
@@ -132,10 +197,19 @@ pub async fn update_task(
             ics::write_task_resource(&fresh.raw, &fresh_task)
         },
     )
-    .await
+    .await?;
+
+    let change = HistoryChange::ResourceUpdate {
+        href: resource.href,
+        collection: resource.collection,
+        before_raw: resource.raw,
+        after_raw: outcome.raw,
+        expected_etag: outcome.etag,
+    };
+    Ok((title, change))
 }
 
-/// Delete a task resource without holding the store lock during network I/O.
+/// Delete a task resource under the store write lock and record undo history.
 ///
 /// # Errors
 ///
@@ -145,6 +219,7 @@ pub async fn delete_task(
     client: &CalDavClient,
     id: &str,
 ) -> Result<(), AppError> {
+    let _write_guard = state.lock_writes().await;
     let plan = state
         .read(|store| {
             let Some(resource) = store.resource_for_task(id).cloned() else {
@@ -159,16 +234,16 @@ pub async fn delete_task(
                 return Ok(None);
             };
             let rewritten = ics::delete_task_component(&resource.raw, &task)?;
-            Ok(Some((resource, rewritten, store.revision())))
+            Ok(Some((resource, task.title, rewritten, store.revision())))
         })
         .await?;
 
-    let Some((resource, rewritten, base_revision)) = plan else {
+    let Some((resource, title, rewritten, base_revision)) = plan else {
         return Ok(());
     };
 
-    if let Some(raw) = rewritten {
-        return put_with_conflict_retry(
+    let change = if let Some(raw) = rewritten {
+        let outcome = put_with_conflict_retry(
             state,
             client,
             &resource,
@@ -181,23 +256,41 @@ pub async fn delete_task(
                     .ok_or_else(|| AppError::NotFound(format!("task {id}")))
             },
         )
-        .await;
-    }
+        .await?;
+        HistoryChange::ResourceUpdate {
+            href: resource.href,
+            collection: resource.collection,
+            before_raw: resource.raw,
+            after_raw: outcome.raw,
+            expected_etag: outcome.etag,
+        }
+    } else {
+        let deleted_etag = delete_with_conflict_retry(client, &resource).await?;
+        state
+            .write(|store| {
+                apply_resource_removal(
+                    store,
+                    &resource.href,
+                    UpdateGuard {
+                        base_revision,
+                        initial_etag: resource.etag.as_deref(),
+                        committed_from_etag: deleted_etag.as_deref(),
+                    },
+                );
+            })
+            .await;
+        HistoryChange::ResourceDelete {
+            href: resource.href,
+            collection: resource.collection,
+            before_raw: resource.raw,
+            expected_etag: None,
+        }
+    };
 
-    let deleted_etag = delete_with_conflict_retry(client, &resource).await?;
-    state
-        .write(|store| {
-            apply_resource_removal(
-                store,
-                &resource.href,
-                UpdateGuard {
-                    base_revision,
-                    initial_etag: resource.etag.as_deref(),
-                    committed_from_etag: deleted_etag.as_deref(),
-                },
-            );
-        })
-        .await;
+    state.record_history(HistoryEntry::new(
+        format!("Delete task \"{}\"", short_label(&title)),
+        vec![change],
+    ));
     Ok(())
 }
 
@@ -209,7 +302,7 @@ pub fn past_due_task_ids(store: &Store) -> Vec<String> {
     store
         .tasks()
         .into_iter()
-        .filter(|task| !is_done(task))
+        .filter(|task| !matches!(task.status, Some(AppTaskStatus::Done)))
         .filter(|task| {
             events.iter().any(|event| {
                 event
@@ -226,10 +319,6 @@ pub fn past_due_task_ids(store: &Store) -> Vec<String> {
         .collect()
 }
 
-const fn is_done(task: &AppTask) -> bool {
-    matches!(task.status, Some(AppTaskStatus::Done))
-}
-
 fn find_task_in<'a>(resource: &'a Resource, id: &str) -> Result<&'a AppTask, AppError> {
     resource
         .as_tasks()
@@ -237,9 +326,6 @@ fn find_task_in<'a>(resource: &'a Resource, id: &str) -> Result<&'a AppTask, App
         .ok_or_else(|| AppError::NotFound(format!("task {id}")))
 }
 
-/// tasks.org completes a recurring task by rolling the series forward; a plain
-/// `STATUS:COMPLETED` on a recurring master would end the series for every
-/// client instead. Refuse until that roll-forward exists.
 fn ensure_not_ending_a_series(resource: &Resource, task: &AppTask) -> Result<(), AppError> {
     if task.status != Some(AppTaskStatus::Done) {
         return Ok(());
@@ -258,4 +344,17 @@ fn ensure_not_ending_a_series(resource: &Resource, task: &AppTask) -> Result<(),
         "task {} repeats; completing it would end the series for every client",
         task.id
     )))
+}
+
+pub(super) fn short_label(title: &str) -> String {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return "Untitled".to_string();
+    }
+    let truncated: String = trimmed.chars().take(32).collect();
+    if trimmed.chars().count() > 32 {
+        format!("{truncated}…")
+    } else {
+        truncated
+    }
 }

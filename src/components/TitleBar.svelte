@@ -4,6 +4,7 @@
     import { resolve } from '$app/paths';
     import { Routes } from '$lib/routes';
     import RefreshButton from './RefreshButton.svelte';
+    import UndoRedoButtons from './UndoRedoButtons.svelte';
     import StageIndicator from './shell/StageIndicator.svelte';
     import MoreScreensDropdown from './shell/MoreScreensDropdown.svelte';
     import WindowControls from './shell/WindowControls.svelte';
@@ -24,6 +25,7 @@
     </div>
 
     <WindowControls>
+        <UndoRedoButtons />
         <RefreshButton />
     </WindowControls>
 </header>

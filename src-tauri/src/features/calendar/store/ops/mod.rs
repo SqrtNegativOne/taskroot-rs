@@ -9,6 +9,7 @@
 //! [`event_delete`], and [`tags`] for their respective writes, and [`write`]
 //! for shared conditional-write retry and cross-collection move rollback.
 
+mod convert;
 mod event_delete;
 mod events;
 mod load;
@@ -16,11 +17,17 @@ mod tags;
 mod tasks;
 mod write;
 
+pub use convert::convert_event_to_task;
 pub use event_delete::delete_event;
 pub use events::{create_event, reschedule_event, update_event, Reschedule};
-pub use load::{apply, apply_full_load, fetch_collections, full_load, Fetched, FetchedCollection};
+pub use load::{
+    apply, apply_collection_resources, apply_full_load, fetch_collections, full_load, Fetched,
+    FetchedCollection,
+};
 pub use tags::rename_tag;
-pub use tasks::{create_task, delete_task, past_due_task_ids, update_task};
+pub use tasks::{
+    create_task, delete_task, past_due_task_ids, update_task, update_task_unrecorded,
+};
 
 use crate::error::AppError;
 use crate::features::calendar::caldav::model::{CalendarComponent, CalendarInfo};

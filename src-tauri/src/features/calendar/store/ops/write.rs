@@ -57,9 +57,19 @@ async fn refetch_resource(
     }))
 }
 
-/// `PUT` an updated resource, retrying once on `412 Conflict` by refetching
-/// the server's current resource and re-running `build_raw`, then apply the
-/// server-confirmed result to [`StoreState`] under [`UpdateGuard`].
+/// Maximum `412 Conflict` refetch-and-retry attempts for external edits.
+const MAX_CONFLICT_RETRIES: usize = 3;
+
+/// Committed bytes and `ETag` returned by [`put_with_conflict_retry`].
+pub(super) struct PutOutcome {
+    pub(super) raw: String,
+    pub(super) etag: Option<String>,
+}
+
+/// `PUT` an updated resource, retrying up to [`MAX_CONFLICT_RETRIES`] times on
+/// `412 Conflict` by refetching the server's current resource and re-running
+/// `build_raw`, then apply the server-confirmed result to [`StoreState`] under
+/// [`UpdateGuard`].
 pub(super) async fn put_with_conflict_retry<F>(
     state: &StoreState,
     client: &CalDavClient,
@@ -68,34 +78,36 @@ pub(super) async fn put_with_conflict_retry<F>(
     initial_raw: String,
     not_found_label: &str,
     build_raw: F,
-) -> Result<(), AppError>
+) -> Result<PutOutcome, AppError>
 where
     F: Fn(&Resource) -> Result<String, AppError>,
 {
-    let (final_raw, final_etag, committed_from) = match client
-        .put_resource(&resource.href, &initial_raw, resource.etag.as_deref(), false)
-        .await
-    {
-        Ok(etag) => (
-            initial_raw,
-            etag.or_else(|| resource.etag.clone()),
-            resource.etag.clone(),
-        ),
-        Err(AppError::Conflict(_)) => {
-            let fresh = refetch_resource(client, &resource.collection, &resource.href)
-                .await?
-                .ok_or_else(|| AppError::NotFound(not_found_label.to_string()))?;
-            let retried = build_raw(&fresh)?;
-            let etag = client
-                .put_resource(&resource.href, &retried, fresh.etag.as_deref(), false)
-                .await?;
-            (
-                retried,
-                etag.or_else(|| fresh.etag.clone()),
-                fresh.etag.clone(),
-            )
+    let mut candidate_raw = initial_raw;
+    let mut expected_etag = resource.etag.clone();
+    let mut attempts = 0usize;
+
+    let (final_raw, final_etag, committed_from) = loop {
+        match client
+            .put_resource(&resource.href, &candidate_raw, expected_etag.as_deref(), false)
+            .await
+        {
+            Ok(etag) => {
+                break (
+                    candidate_raw,
+                    etag.or_else(|| expected_etag.clone()),
+                    expected_etag,
+                );
+            }
+            Err(AppError::Conflict(_)) if attempts < MAX_CONFLICT_RETRIES => {
+                attempts = attempts.saturating_add(1);
+                let fresh = refetch_resource(client, &resource.collection, &resource.href)
+                    .await?
+                    .ok_or_else(|| AppError::NotFound(not_found_label.to_string()))?;
+                candidate_raw = build_raw(&fresh)?;
+                expected_etag = fresh.etag;
+            }
+            Err(error) => return Err(error),
         }
-        Err(error) => return Err(error),
     };
 
     state
@@ -113,7 +125,12 @@ where
                 &final_raw,
             )
         })
-        .await
+        .await?;
+
+    Ok(PutOutcome {
+        raw: final_raw,
+        etag: final_etag,
+    })
 }
 
 /// `DELETE` a resource, retrying once on `412 Conflict` with the server's fresh
@@ -155,7 +172,7 @@ pub(super) async fn move_resource(
     new_href: &str,
     merged: &str,
     base_revision: u64,
-) -> Result<(), AppError> {
+) -> Result<Option<String>, AppError> {
     let new_etag = client.put_resource(new_href, merged, None, true).await?;
     let deleted_etag = match delete_with_conflict_retry(client, resource).await {
         Ok(etag) => etag,
@@ -184,7 +201,8 @@ pub(super) async fn move_resource(
                 merged,
             )
         })
-        .await
+        .await?;
+    Ok(new_etag)
 }
 
 pub(super) fn apply_resource_create(

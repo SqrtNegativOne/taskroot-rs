@@ -66,6 +66,15 @@ export const commands = {
 	 */
 	rescheduleEvent: (id: string, startTime: CalendarDateTime, endTime: CalendarDateTime, isAllDay: boolean, scope: EventScope, occurrenceStart: CalendarDateTime | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("reschedule_event", { id, startTime, endTime, isAllDay, scope, occurrenceStart }, options),
 	/**
+	 *  Convert an event (or one recurring occurrence) into a task as a single
+	 *  serialized, atomically undoable action.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error if creating the task or deleting the event fails.
+	 */
+	convertEventToTask: (eventId: string, scope: EventScope, occurrenceStart: CalendarDateTime | null, task: AppTask, options?: InvokeOptions) => __TAURI_INVOKE<null>("convert_event_to_task", { eventId, scope, occurrenceStart, task }, options),
+	/**
 	 *  The store's discovered calendars, projected for the frontend.
 	 * 
 	 *  # Errors
@@ -73,6 +82,37 @@ export const commands = {
 	 *  Returns an error if the store is not initialized.
 	 */
 	getActiveCalendars: (options?: InvokeOptions) => __TAURI_INVOKE<AppCalendar[]>("get_active_calendars", undefined, options),
+	/**
+	 *  Return the current lifecycle phase of the `CalDAV` load (`idle`, `loading`,
+	 *  `ready`, or `error`).
+	 * 
+	 *  # Errors
+	 *  Returns [`AppError::NotReady`] if the store is not initialized.
+	 */
+	getStoreStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StoreLoadStatus>("get_store_status", undefined, options),
+	/**
+	 *  Return current undo/redo stack availability and labels.
+	 * 
+	 *  # Errors
+	 *  Returns [`AppError::NotReady`] if the store is not initialized.
+	 */
+	getUndoState: (options?: InvokeOptions) => __TAURI_INVOKE<UndoState>("get_undo_state", undefined, options),
+	/**
+	 *  Undo the most recent calendar/task mutation.
+	 * 
+	 *  # Errors
+	 *  Returns [`AppError::Conflict`] if an affected item changed externally, or
+	 *  propagates transport/account errors.
+	 */
+	undo: (options?: InvokeOptions) => __TAURI_INVOKE<UndoOutcome | null>("undo", undefined, options),
+	/**
+	 *  Redo the most recently undone calendar/task mutation.
+	 * 
+	 *  # Errors
+	 *  Returns [`AppError::Conflict`] if an affected item changed externally, or
+	 *  propagates transport/account errors.
+	 */
+	redo: (options?: InvokeOptions) => __TAURI_INVOKE<UndoOutcome | null>("redo", undefined, options),
 	/**
 	 *  Reload every collection from the `CalDAV` server.
 	 * 
@@ -304,7 +344,9 @@ export const events = {
 	screenEffect: makeEvent<ScreenEffect, ScreenEffect>("screen-effect"),
 	settingsUpdated: makeEvent<SettingsUpdated, SettingsUpdated>("settings-updated"),
 	stopwatchUpdated: makeEvent<StopwatchUpdated, StopwatchUpdated>("stopwatch-updated"),
+	storeStatusChanged: makeEvent<StoreStatusChanged, StoreStatusChanged>("store-status-changed"),
 	storeUpdated: makeEvent<StoreUpdated, StoreUpdated>("store-updated"),
+	undoStateChanged: makeEvent<UndoStateChanged, UndoStateChanged>("undo-state-changed"),
 };
 
 /* Types */
@@ -646,6 +688,11 @@ export type StoreChangeScope = {
 	calendars: boolean,
 };
 
+/**  Lifecycle phase of the initial/manual `CalDAV` load for UI loading states. */
+export type StoreLoadStatus = { kind: "idle" } | { kind: "loading" } | { kind: "ready" } | { kind: "error"; message: string };
+
+export type StoreStatusChanged = StoreLoadStatus;
+
 export type StoreUpdated = StoreChangeScope;
 
 export type Tag = {
@@ -704,6 +751,24 @@ export type TaskId = string;
 export type TaskPatch = { field: "title"; value: string } | { field: "status"; value?: AppTaskStatus | null } | { field: "priority"; value?: TaskPriority | null } | { field: "tags"; value?: Tag[] | null } | { field: "parentTask"; value?: TaskId | null } | { field: "dependencies"; value?: TaskId[] | null } | { field: "est"; value?: number | null } | { field: "timeSpent"; value?: number | null } | { field: "remoteCollectionId"; value?: CollectionId | null } | { field: "notes"; value?: string | null } | { field: "start"; value?: CalendarDateTime | null } | { field: "due"; value?: CalendarDateTime | null } | { field: "completedAt"; value?: string | null } | { field: "rrule"; value?: string | null } | { field: "geo"; value?: GeoPoint | null } | { field: "alarms"; value?: TaskAlarmTrigger[] | null } | { field: "timezone"; value?: string | null };
 
 export type TaskPriority = 0 | 1 | 2 | 3 | 4;
+
+/**  Result returned when an undo or redo step completes. */
+export type UndoOutcome = {
+	label: string,
+	tasks: boolean,
+	events: boolean,
+	calendars: boolean,
+};
+
+/**  Public snapshot of undo/redo availability for the UI. */
+export type UndoState = {
+	canUndo: boolean,
+	canRedo: boolean,
+	undoLabel: string | null,
+	redoLabel: string | null,
+};
+
+export type UndoStateChanged = UndoState;
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 

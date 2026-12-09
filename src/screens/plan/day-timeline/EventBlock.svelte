@@ -48,6 +48,7 @@
     } = $props();
 
     let dragOffset = $state<number | undefined>(undefined);
+    let resizeRange = $state<{ start: number; end: number } | undefined>(undefined);
 
     const title = $derived(event.title);
     const isRecurring = $derived(event.recurring);
@@ -65,18 +66,30 @@
             const startY = e.clientY;
             const startStart = startMins;
             const startEnd = endMins;
+            let finalStart = startStart;
+            let finalEnd = startEnd;
 
             trackPointerGesture({
                 onMove: (ev) => {
                     const dm = snapPixels(ev.clientY - startY);
                     if (edge === 'bottom') {
-                        const newEnd = clamp(startEnd + dm, startStart + SNAP_MIN, MINUTES_PER_DAY);
-                        onResize?.(event, startStart, newEnd);
+                        finalEnd = clamp(startEnd + dm, startStart + SNAP_MIN, MINUTES_PER_DAY);
+                        finalStart = startStart;
                     } else {
                         const minStart = Math.min(startStart, startMinute);
-                        const newStart = clamp(startStart + dm, minStart, startEnd - SNAP_MIN);
-                        onResize?.(event, newStart, startEnd);
+                        finalStart = clamp(startStart + dm, minStart, startEnd - SNAP_MIN);
+                        finalEnd = startEnd;
                     }
+                    resizeRange = { start: finalStart, end: finalEnd };
+                },
+                onEnd: () => {
+                    resizeRange = undefined;
+                    if (finalStart !== startStart || finalEnd !== startEnd) {
+                        onResize?.(event, finalStart, finalEnd);
+                    }
+                },
+                onCancel: () => {
+                    resizeRange = undefined;
                 },
             });
         };
@@ -203,6 +216,8 @@
 {#if dragOffset !== undefined}
     {@render renderBlock(startMins, endMins, true, false)}
     {@render renderBlock(startMins + dragOffset, endMins + dragOffset, false, true)}
+{:else if resizeRange !== undefined}
+    {@render renderBlock(resizeRange.start, resizeRange.end, false, false)}
 {:else}
     {@render renderBlock(startMins, endMins, false, false)}
 {/if}

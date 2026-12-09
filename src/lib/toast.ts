@@ -7,3 +7,7 @@ export function notifyError(message: string): void {
         duration: Infinity,
     });
 }
+
+export function notifyInfo(message: string): void {
+    toast.info(message, { duration: 2500 });
+}

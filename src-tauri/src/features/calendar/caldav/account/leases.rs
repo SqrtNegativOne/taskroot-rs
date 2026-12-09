@@ -1,10 +1,12 @@
 //! Leases pin account identity throughout a store operation, including reminders.
 
-use super::service::AccountService;
+use std::ops::Deref;
+
+use tokio::sync::OwnedRwLockReadGuard;
+
+use super::service::{AccountService, CachedSession};
 use crate::error::AppError;
 use crate::features::calendar::CalDavClient;
-use std::ops::Deref;
-use tokio::sync::OwnedRwLockReadGuard;
 
 pub struct AccountScope {
     pub id: String,
@@ -40,6 +42,14 @@ impl AccountService {
     /// Returns missing-account or registry storage failures.
     pub async fn scope(&self) -> Result<AccountScope, AppError> {
         let guard = self.gate.clone().read_owned().await;
+        if let Ok(cache) = self.cached_session.read() {
+            if let Some(cached) = cache.as_ref() {
+                return Ok(AccountScope {
+                    id: cached.id.clone(),
+                    _guard: guard,
+                });
+            }
+        }
         let registry = self.repository.read()?;
         let id = registry
             .active_id
@@ -47,16 +57,42 @@ impl AccountService {
         Ok(AccountScope { id, _guard: guard })
     }
 
+    /// Return a leased [`CalDavClient`], reusing the in-memory cached client
+    /// when available so steady-state mutations never re-read `account.json`
+    /// or query the OS keychain.
+    ///
     /// # Errors
     /// Returns missing-account, credential or URL failures.
     pub async fn client(&self) -> Result<ClientLease, AppError> {
-        let scope = self.scope().await?;
+        let guard = self.gate.clone().read_owned().await;
+        if let Ok(cache) = self.cached_session.read() {
+            if let Some(cached) = cache.as_ref() {
+                return Ok(ClientLease {
+                    client: cached.client.clone(),
+                    _scope: AccountScope {
+                        id: cached.id.clone(),
+                        _guard: guard,
+                    },
+                });
+            }
+        }
+
         let registry = self.repository.read()?;
-        let profile = registry.profile(&scope.id)?;
+        let id = registry
+            .active_id
+            .clone()
+            .ok_or_else(|| AppError::Auth("No CalDAV account is active".to_string()))?;
+        let profile = registry.profile(&id)?;
         let client = self.profile_client(profile)?;
+        if let Ok(mut cache) = self.cached_session.write() {
+            *cache = Some(CachedSession {
+                id: id.clone(),
+                client: client.clone(),
+            });
+        }
         Ok(ClientLease {
             client,
-            _scope: scope,
+            _scope: AccountScope { id, _guard: guard },
         })
     }
 }

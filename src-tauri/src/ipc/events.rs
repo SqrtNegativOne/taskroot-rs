@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::features::calendar::ops;
 use crate::features::calendar::{
-    AppCalendar, AppEvent, CalendarDateTime, EventPatch, EventScope,
+    AppCalendar, AppEvent, AppTask, CalendarDateTime, EventPatch, EventScope,
 };
 use crate::ipc::session::{
     app_calendar, client_for, emit_store_updated, settings_state, store_state,
@@ -98,6 +98,38 @@ pub async fn reschedule_event(
     )
     .await?;
     emit_store_updated(&app, StoreChangeScope::events());
+    Ok(())
+}
+
+/// Convert an event (or one recurring occurrence) into a task as a single
+/// serialized, atomically undoable action.
+///
+/// # Errors
+///
+/// Returns an error if creating the task or deleting the event fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn convert_event_to_task(
+    app: tauri::AppHandle,
+    event_id: String,
+    scope: EventScope,
+    occurrence_start: Option<CalendarDateTime>,
+    task: AppTask,
+) -> Result<(), AppError> {
+    let client = client_for(&app).await?;
+    let state = store_state(&app)?;
+    let default_list = settings_state(&app)?.default_task_list().await;
+    ops::convert_event_to_task(
+        &state,
+        &client,
+        &event_id,
+        scope,
+        occurrence_start,
+        task,
+        default_list.as_deref(),
+    )
+    .await?;
+    emit_store_updated(&app, StoreChangeScope::tasks_and_events());
     Ok(())
 }
 

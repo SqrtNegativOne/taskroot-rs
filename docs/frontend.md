@@ -8,14 +8,18 @@ geometry), see [planning UI](planning-ui.md); for palettes and tokens, see
 ## Backend-backed state
 
 - `src/lib/store.svelte.ts` wraps calendar mutations (with task/event updates
-  sending typed field patches `TaskPatch[]` / `EventPatch[]`). Successful
-  commands finish the server write before Rust emits `STORE_UPDATED` to trigger
-  live re-queries; components never optimistically patch calendar arrays.
+  sending typed field patches `TaskPatch[]` / `EventPatch[]`), tracks the live
+  CalDAV load phase (`StoreLoadStatus` via `STORE_STATUS_CHANGED`) and session
+  undo/redo state (`UndoState` via `UNDO_STATE_CHANGED`). Successful commands
+  finish the server write before Rust emits `STORE_UPDATED` to trigger live
+  re-queries; components never optimistically patch calendar arrays.
   `SETTINGS_UPDATED` refreshes `AppSettings` independently so calendar edits do
   not re-fetch `settings.json`. `store.mutate(operation, action)` reports
   recoverable failures through `notifyError` (`src/lib/toast.ts`, mounted in
   every window except `effect`); `store.error` is reserved for fatal
-  bootstrap/load failures.
+  bootstrap/load failures. Global `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
+  shortcuts (`src/lib/undoShortcuts.ts`) yield to native text undo inside
+  focused inputs and mirror the TitleBar undo/redo buttons.
 - `src/lib/safeInvoke.svelte.ts` provides `ResultAsync`, `useTauriQuery` and
   `useAutoQuery`. Queries re-fetch on Rust-emitted `STORE_UPDATED` (including
   after account commands). `AccountBoundary` re-keys non-Settings routes on
@@ -51,6 +55,8 @@ geometry), see [planning UI](planning-ui.md); for palettes and tokens, see
   literal default). Backend filter evaluation is documented in
   [calendar feature](../src-tauri/src/features/calendar/README.md).
 - `src/components/inspector-pane/state.svelte.ts` owns selection, queries,
+  local-until-commit new-task drafts (`isNew` tasks stay client-side until the
+  user finishes typing or editing, discarding cleanly if left empty),
   patch-based mutations (`TaskPatch[]` / `EventPatch[]`), `list_tags`
   autocomplete suggestions and recurring scope prompts; `DatePickerField` and
   `DateRangePickerField` wrap `bits-ui` `DatePicker`/`DateRangePicker` into
@@ -58,8 +64,9 @@ geometry), see [planning UI](planning-ui.md); for palettes and tokens, see
   ends and timed/all-day conversion; `recurrence.ts` owns presets,
   human-readable descriptions and custom `RRULE` building via `rrule`.
   Event-to-task conversion copies title, description, tags, priority and start
-  into the default writable task list, then deletes the event under the chosen
-  scope.
+  into the default writable task list via the single atomic
+  `convert_event_to_task` command (creating the task and removing the event
+  under one write lock and one undo step).
 
 ## Quick capture
 

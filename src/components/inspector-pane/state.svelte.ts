@@ -19,19 +19,24 @@ import { commands, useAutoQuery, type AutoQueryResult } from '../../lib/safeInvo
 import { useActiveCalendars, useTags } from '../../lib/sharedQueries.svelte';
 import { store } from '../../lib/store.svelte';
 import { notifyError } from '../../lib/toast';
+import { applyTaskPatchesLocally } from './draftPatches';
 import { eventStartDate } from './eventDates';
 import { buildTaskQuickEditPatches, type TaskTitleQuickEdit } from './quickEdit';
 
 export type InspectorTarget =
-    | { type: 'task'; id: string; draft?: AppTask }
+    | { type: 'task'; id: string; draft?: AppTask; isNew?: boolean }
     | { type: 'event'; id: string; occurrenceStart?: string; draft?: AppEvent };
 
-/** Reactive inspector state: queries, the selected item, mutations and the recurring-delete scope prompt. */
+/** Reactive inspector state: queries, local new-task draft, mutations and recurring prompts. */
 export class InspectorPaneState {
     recurringModalOpen = $state(false);
     recurringAction = $state<'delete' | 'convert'>('delete');
     private eventPendingAction = $state<AppEvent | undefined>(undefined);
     private eventPendingStart = $state<string | undefined>(undefined);
+    private localDraft = $state<AppTask | undefined>(undefined);
+    private draftDirty = $state(false);
+    private trackedDraftId: string | undefined;
+    private readonly pendingCreates = new Map<string, Promise<boolean>>();
 
     private readonly tasksQuery: AutoQueryResult<AppTask[]>;
     private readonly eventsQuery: AutoQueryResult<AppEvent[]>;
@@ -43,6 +48,7 @@ export class InspectorPaneState {
         private readonly onClose: () => void,
         private readonly onConverted: (task: AppTask) => void = onClose,
         private readonly getCalendars?: () => AppCalendar[] | undefined,
+        private readonly onDraftCommitted?: (task: AppTask) => void,
     ) {
         const isOpen = () => this.getTarget() !== undefined;
         this.tasksQuery = useAutoQuery(commands.queryTasks, allTasks, {
@@ -57,6 +63,21 @@ export class InspectorPaneState {
         this.calendarsQuery = getCalendars === undefined || untrack(() => getCalendars() === undefined)
             ? useActiveCalendars(isOpen)
             : undefined;
+
+        $effect(() => {
+            const target = this.getTarget();
+            if (target?.type === 'task' && target.isNew && target.draft) {
+                if (this.trackedDraftId !== target.id) {
+                    this.trackedDraftId = target.id;
+                    this.localDraft = target.draft;
+                    this.draftDirty = false;
+                }
+            } else {
+                this.trackedDraftId = undefined;
+                this.localDraft = undefined;
+                this.draftDirty = false;
+            }
+        });
     }
 
     get tasks(): AppTask[] {
@@ -75,9 +96,15 @@ export class InspectorPaneState {
         return this.getCalendars?.() ?? this.calendarsQuery?.data ?? [];
     }
 
+    get isNewTask(): boolean {
+        const target = this.getTarget();
+        return target?.type === 'task' && Boolean(target.isNew) && this.localDraft?.id === target.id;
+    }
+
     get currentTask(): AppTask | undefined {
         const target = this.getTarget();
         if (target?.type !== 'task') return undefined;
+        if (target.isNew && this.localDraft?.id === target.id) return this.localDraft;
         return this.taskFor(target.id);
     }
 
@@ -91,10 +118,6 @@ export class InspectorPaneState {
         return this.currentTask ?? this.currentEvent;
     }
 
-    get isCurrentTask(): boolean {
-        return this.currentTask !== undefined;
-    }
-
     get isReadOnly(): boolean {
         const calendars = this.calendars;
         const event = this.currentEvent;
@@ -106,7 +129,6 @@ export class InspectorPaneState {
         return calendar !== undefined && isCalendarReadOnly(calendar);
     }
 
-    /** The stored task, falling back to the draft carried by the target until the query catches up. */
     private taskFor(id: string): AppTask | undefined {
         const found = this.tasks.find((task) => task.id === id);
         if (found !== undefined) return found;
@@ -114,7 +136,6 @@ export class InspectorPaneState {
         return target?.type === 'task' && target.id === id ? target.draft : undefined;
     }
 
-    /** The stored event, falling back to the draft carried by the target until the query catches up. */
     private eventFor(id: string): AppEvent | undefined {
         const found = this.events.find((event) => event.id === id);
         if (found !== undefined) return found;
@@ -122,7 +143,54 @@ export class InspectorPaneState {
         return target?.type === 'event' && target.id === id ? target.draft : undefined;
     }
 
+    private commitDraft(fallbackTitle?: string): void {
+        const draft = this.localDraft;
+        if (!draft) return;
+        const title = draft.title.trim() || fallbackTitle;
+        if (!title) return;
+
+        const finalTask: AppTask = { ...draft, title };
+        this.localDraft = undefined;
+        this.trackedDraftId = undefined;
+        this.draftDirty = false;
+        this.onDraftCommitted?.(finalTask);
+
+        const createPromise = store
+            .mutate('Failed to create task', () => commands.createTask(finalTask))
+            .then((result) => {
+                if (result.isErr() && this.getTarget()?.id === finalTask.id) {
+                    this.onClose();
+                }
+                return result.isOk();
+            })
+            .finally(() => {
+                this.pendingCreates.delete(finalTask.id);
+            });
+        this.pendingCreates.set(finalTask.id, createPromise);
+    }
+
+    flushDraftBeforeClose = (): void => {
+        if (!this.isNewTask || !this.localDraft) return;
+        if (this.localDraft.title.trim() !== '' || this.draftDirty) {
+            this.commitDraft('Untitled');
+        }
+    };
+
     updateTask = (id: string, patches: TaskPatch[]): void => {
+        if (this.isNewTask && this.localDraft?.id === id) {
+            this.localDraft = applyTaskPatchesLocally(this.localDraft, patches);
+            this.draftDirty = true;
+            return;
+        }
+        const pending = this.pendingCreates.get(id);
+        if (pending) {
+            void pending.then((created) => {
+                if (created) {
+                    void store.mutate('Failed to update task', () => commands.updateTask(id, patches));
+                }
+            });
+            return;
+        }
         void store.mutate('Failed to update task', () => commands.updateTask(id, patches));
     };
 
@@ -133,6 +201,13 @@ export class InspectorPaneState {
     handleTitleChange = (value: string): void => {
         const task = this.currentTask;
         if (task) {
+            if (this.isNewTask && this.localDraft?.id === task.id) {
+                this.localDraft = { ...this.localDraft, title: value };
+                if (value.trim() !== '') {
+                    this.commitDraft();
+                }
+                return;
+            }
             this.updateTask(task.id, [{ field: 'title', value }]);
             return;
         }
@@ -144,6 +219,16 @@ export class InspectorPaneState {
         const task = this.currentTask;
         if (!task) return;
         const patches = buildTaskQuickEditPatches(task, edit);
+        if (this.isNewTask && this.localDraft?.id === task.id) {
+            if (patches.length > 0) {
+                this.localDraft = applyTaskPatchesLocally(this.localDraft, patches);
+                this.draftDirty = true;
+            }
+            if (this.localDraft.title.trim() !== '' || this.draftDirty) {
+                this.commitDraft('Untitled');
+            }
+            return;
+        }
         if (patches.length === 0) return;
         this.updateTask(task.id, patches);
     };
@@ -162,6 +247,12 @@ export class InspectorPaneState {
         if (this.isReadOnly) return;
         const task = this.currentTask;
         if (task) {
+            if (this.isNewTask) {
+                this.localDraft = undefined;
+                this.draftDirty = false;
+                this.onClose();
+                return;
+            }
             void store.mutate('Failed to delete task', () => commands.deleteTask(task.id));
             this.onClose();
             return;
@@ -231,13 +322,11 @@ export class InspectorPaneState {
             start,
         };
 
-        const created = await store.mutate('Failed to convert event to task', () => commands.createTask(task));
-        if (created.isErr()) return;
-
         const deleteStart = isRecurring(event) ? (occurrenceStart ?? null) : null;
-        await store.mutate('Failed to remove converted event', () =>
-            commands.deleteEvent(event.id, scope, deleteStart),
+        const result = await store.mutate('Failed to convert event to task', () =>
+            commands.convertEventToTask(event.id, scope, deleteStart, task),
         );
+        if (result.isErr()) return;
         this.onConverted(task);
     }
 
@@ -279,6 +368,7 @@ export function createInspectorState(
     onClose: () => void,
     onConverted?: (task: AppTask) => void,
     getCalendars?: () => AppCalendar[] | undefined,
+    onDraftCommitted?: (task: AppTask) => void,
 ): InspectorPaneState {
-    return new InspectorPaneState(getTarget, onClose, onConverted, getCalendars);
+    return new InspectorPaneState(getTarget, onClose, onConverted, getCalendars, onDraftCommitted);
 }

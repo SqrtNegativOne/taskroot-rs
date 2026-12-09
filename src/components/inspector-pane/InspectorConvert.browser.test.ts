@@ -16,9 +16,15 @@ function invokedArgs(command: string): InvokeArgs | undefined {
     return tauri.invoke.mock.calls.find(([name]) => name === command)?.[1];
 }
 
-function createdTask(): AppTask | undefined {
-    const args = invokedArgs('create_task');
-    return args === undefined ? undefined : (args.task as AppTask);
+function convertedArgs(): {
+    eventId: string;
+    scope: string;
+    occurrenceStart: string | null;
+    task: AppTask;
+} | undefined {
+    return invokedArgs('convert_event_to_task') as
+        | { eventId: string; scope: string; occurrenceStart: string | null; task: AppTask }
+        | undefined;
 }
 
 const calendars: AppCalendar[] = [
@@ -34,7 +40,7 @@ describe('InspectorPane convert to task', () => {
         tauri.stubCommandValue('get_ui_state', undefined);
     });
 
-    it('creates a task from the event date and removes the event', async () => {
+    it('atomically converts an event into a task in one backend command', async () => {
         const event = makeEvent({
             id: 'event-1',
             title: 'Design review',
@@ -58,14 +64,14 @@ describe('InspectorPane convert to task', () => {
         await fireEvent.click(await screen.findByRole('button', { name: /convert to task/i }));
 
         await waitFor(() => {
-            expect(invokedArgs('delete_event')).toEqual({
-                id: 'event-1',
-                scope: 'all',
-                occurrenceStart: null,
-            });
+            expect(convertedArgs()).toBeDefined();
         });
 
-        expect(createdTask()).toMatchObject({
+        const payload = convertedArgs()!;
+        expect(payload.eventId).toBe('event-1');
+        expect(payload.scope).toBe('all');
+        expect(payload.occurrenceStart).toBeNull();
+        expect(payload.task).toMatchObject({
             title: 'Design review',
             notes: 'Bring the mockups',
             start: '2026-10-19',
@@ -73,11 +79,11 @@ describe('InspectorPane convert to task', () => {
             priority: 1,
             tags: [{ name: 'work' }],
         });
-        expect(createdTask()?.remoteCollectionId).toBeUndefined();
+        expect(payload.task.remoteCollectionId).toBeUndefined();
         expect(onConverted).toHaveBeenCalledWith({
             type: 'task',
-            id: createdTask()?.id,
-            draft: createdTask(),
+            id: payload.task.id,
+            draft: payload.task,
         });
     });
 
@@ -111,14 +117,14 @@ describe('InspectorPane convert to task', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
         await waitFor(() => {
-            expect(invokedArgs('delete_event')).toEqual({
-                id: 'master',
-                scope: 'following',
-                occurrenceStart: '2026-10-26T11:00:00',
-            });
+            expect(convertedArgs()).toBeDefined();
         });
 
-        expect(createdTask()).toMatchObject({ start: '2026-10-26' });
+        const payload = convertedArgs()!;
+        expect(payload.eventId).toBe('master');
+        expect(payload.scope).toBe('following');
+        expect(payload.occurrenceStart).toBe('2026-10-26T11:00:00');
+        expect(payload.task).toMatchObject({ start: '2026-10-26' });
         expect(onConverted).toHaveBeenCalledOnce();
     });
 
@@ -139,8 +145,7 @@ describe('InspectorPane convert to task', () => {
 
         await fireEvent.click(await screen.findByRole('button', { name: /convert to task/i }));
 
-        expect(invokedArgs('create_task')).toBeUndefined();
-        expect(invokedArgs('delete_event')).toBeUndefined();
+        expect(invokedArgs('convert_event_to_task')).toBeUndefined();
         expect(onConverted).not.toHaveBeenCalled();
     });
 });

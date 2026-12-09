@@ -166,4 +166,17 @@ describe('InspectorTitle', () => {
         expect(onCommit).not.toHaveBeenCalled();
         expect(onchange).toHaveBeenCalledExactlyOnceWith('Buy milk #');
     });
+
+    it('does not fire mid-typing debounced saves when editing a new task draft', async () => {
+        const onchange = vi.fn();
+        render(InspectorTitle, { value: '', onchange, isNew: true });
+        const title = screen.getByRole('textbox', { name: 'Title' });
+
+        await fireEvent.input(title, { target: { value: 'Write docs' } });
+        vi.advanceTimersByTime(1000);
+        expect(onchange).not.toHaveBeenCalled();
+
+        await fireEvent.blur(title);
+        expect(onchange).toHaveBeenCalledExactlyOnceWith('Write docs');
+    });
 });

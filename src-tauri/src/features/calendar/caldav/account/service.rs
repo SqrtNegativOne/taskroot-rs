@@ -1,19 +1,26 @@
 //! Account lifecycle and session isolation, independent of Tauri.
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock as StdRwLock};
 
 use tokio::sync::RwLock;
 
 use super::super::discovery;
 use super::{Account, AccountProfile, AccountRegistry, AccountRepository, CredentialStore};
 use crate::error::AppError;
-use crate::features::calendar::{apply, ops, CalDavClient, Fetched, HttpClient, Store, StoreState};
+use crate::features::calendar::{apply, ops, CalDavClient, Fetched, HttpClient, StoreState};
+
+#[derive(Clone)]
+pub(super) struct CachedSession {
+    pub(super) id: String,
+    pub(super) client: CalDavClient,
+}
 
 pub struct AccountService {
     pub(super) repository: Arc<dyn AccountRepository>,
     pub(super) credentials: Arc<dyn CredentialStore>,
     http: HttpClient,
     pub(super) gate: Arc<RwLock<()>>,
+    pub(super) cached_session: StdRwLock<Option<CachedSession>>,
 }
 
 impl AccountService {
@@ -28,6 +35,14 @@ impl AccountService {
             credentials,
             http,
             gate: Arc::new(RwLock::new(())),
+            cached_session: StdRwLock::new(None),
+        }
+    }
+
+    /// Drop any cached active client (called on account switch/disconnect/remove).
+    pub(super) fn invalidate_session_cache(&self) {
+        if let Ok(mut guard) = self.cached_session.write() {
+            *guard = None;
         }
     }
 
@@ -96,12 +111,15 @@ impl AccountService {
             account: account.clone(),
         });
         registry.active_id = Some(id.clone());
-        let mut store = store.write_guard().await;
+        let mut store_guard = store.write_guard().await;
         if let Err(error) = self.repository.write(&registry) {
             self.restore_password(&id, previous.as_deref());
             return Err(error);
         }
-        apply(&mut store, fetched);
+        apply(&mut store_guard, fetched);
+        drop(store_guard);
+        store.clear_history();
+        self.invalidate_session_cache();
         Ok(account)
     }
 
@@ -127,41 +145,12 @@ impl AccountService {
             .ok_or_else(no_account)?;
         profile.account = account;
         registry.active_id = Some(id.to_string());
-        let mut store = store.write_guard().await;
+        let mut store_guard = store.write_guard().await;
         self.repository.write(&registry)?;
-        apply(&mut store, fetched);
-        drop(store);
-        Ok(())
-    }
-
-    /// Fetch outside the store lock, guarding against both writes and switches.
-    /// # Errors
-    /// Returns account, credential, fetch or persistence failures.
-    pub async fn refresh(&self, state: &StoreState) -> Result<(), AppError> {
-        let _guard = self.gate.read().await;
-        let mut registry = self.repository.read()?;
-        let profile = registry.active().ok_or_else(no_account)?.clone();
-        let client = self.profile_client(&profile)?;
-        let revision = state.read(Store::revision).await;
-        let mut account = profile.account;
-        account.calendars =
-            discovery::refresh_calendar_list(&client, &account.home_href, &account.calendars)
-                .await?;
-        let fetched = fetch(&client, &account).await?;
-        let mut store = state.write_guard().await;
-        if store.revision() != revision {
-            return Ok(());
-        }
-        if let Some(active) = registry
-            .profiles
-            .iter_mut()
-            .find(|candidate| candidate.id == profile.id)
-        {
-            active.account = account;
-        }
-        self.repository.write(&registry)?;
-        apply(&mut store, fetched);
-        drop(store);
+        apply(&mut store_guard, fetched);
+        drop(store_guard);
+        store.clear_history();
+        self.invalidate_session_cache();
         Ok(())
     }
 
@@ -193,7 +182,7 @@ pub(super) fn no_account() -> AppError {
     AppError::Auth("No CalDAV account is active".to_string())
 }
 
-async fn fetch(client: &CalDavClient, account: &Account) -> Result<Fetched, AppError> {
+pub(super) async fn fetch(client: &CalDavClient, account: &Account) -> Result<Fetched, AppError> {
     let collections = ops::fetch_collections(client, &account.calendars).await?;
     Ok(Fetched {
         calendars: account.calendars.clone(),

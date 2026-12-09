@@ -101,7 +101,7 @@ describe('PlanScreen task list', () => {
         expect(screen.queryByText(/Error loading data from backend/)).toBeNull();
     });
 
-    it('leaves remoteCollectionId unset when adding a task so Rust honors default_task_list', async () => {
+    it('keeps a new task local while typing and creates it once on commit without remoteCollectionId', async () => {
         tauri.stubCommandValue('get_active_calendars', [
             { id: 'tasks-first', summary: 'Personal Tasks', writable: true, component: 'VTODO' },
             { id: 'tasks-default', summary: 'Work Tasks', writable: true, component: 'VTODO' },
@@ -113,15 +113,39 @@ describe('PlanScreen task list', () => {
 
         await fireEvent.click(screen.getByTitle('Add Task'));
 
+        // Still a local draft before the user finishes: zero backend writes yet.
+        const titleInput = await screen.findByRole('textbox', { name: 'Title' });
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'create_task')).toHaveLength(0);
+
+        await fireEvent.input(titleInput, { target: { value: 'Draft report' } });
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'create_task')).toHaveLength(0);
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'update_task')).toHaveLength(0);
+
+        await fireEvent.blur(titleInput);
+
         await waitFor(() => {
             const createCall = tauri.invoke.mock.calls.find(([name]) => name === 'create_task');
             expect(createCall).toBeDefined();
             const created = (
                 createCall?.[1] as { task: { title: string; remoteCollectionId?: string } } | undefined
             )?.task;
-            expect(created?.title).toBe('New Task');
+            expect(created?.title).toBe('Draft report');
             expect(created?.remoteCollectionId).toBeUndefined();
         });
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'update_task')).toHaveLength(0);
+    });
+
+    it('discards an empty new task draft on Escape without creating a server resource', async () => {
+        render(PlanScreen);
+        await screen.findByText('Buy milk');
+
+        await fireEvent.click(screen.getByTitle('Add Task'));
+        await screen.findByRole('textbox', { name: 'Title' });
+
+        await fireEvent.keyDown(document, { key: 'Escape' });
+
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'create_task')).toHaveLength(0);
+        expect(tauri.invoke.mock.calls.filter(([name]) => name === 'update_task')).toHaveLength(0);
     });
 });
 

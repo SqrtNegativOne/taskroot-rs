@@ -54,21 +54,30 @@ and persists `account.json`. Read-only collections reject edits with
    change. If discovery fails and cached collections exist, it falls back to
    them; if no cached collections exist, the failure is propagated so startup
    retries continue.
-2. One `calendar-query` `REPORT` per collection fetches every resource's `ETag`
-   and body outside the store lock, then applies the snapshot under a
-   `Store::revision()` guard. Transport/XML failures keep the previous store;
-   individual malformed ICS resources are logged and skipped.
-3. Edits merge into the in-memory raw resource and `PUT` immediately (no offline
-   queue, no background sync). Source and target collections must be writable
-   for writes, moves and deletes.
+2. One `calendar-query` `REPORT` per collection runs **in parallel** outside the
+   store lock: cold startup commits each collection progressively (emitting
+   scoped `StoreUpdated` updates as each finishes) while manual Refresh swaps
+   atomically under a `Store::revision()` guard. Transport/XML failures keep the
+   previous store; individual malformed ICS resources are logged and skipped.
+3. Edits serialize through `StoreState::lock_writes()` (leaving concurrent read
+   queries unblocked), merge into the in-memory raw resource and `PUT`
+   immediately (no offline queue, no background sync). Source and target
+   collections must be writable for writes, moves and deletes. Active account
+   credentials/clients are cached in memory by `AccountService` until an account
+   transition invalidates them.
 4. `PUT` updates send `If-Match: <etag>`; creates send `If-None-Match: *`.
    Ordinary same-collection updates apply typed field patches (`TaskPatch` /
-   `EventPatch`): on a `412 Conflict`, they re-fetch, re-parse, re-apply only
-   the patched fields, re-validate guards and retry once so concurrent edits to
-   other fields survive. Moves and scoped deletes currently propagate conflicts.
+   `EventPatch`): on a `412 Conflict` from an external edit, they re-fetch,
+   re-parse, re-apply only the patched fields, re-validate guards and retry up
+   to three times so concurrent edits to other fields survive.
 5. Whole-resource deletion uses `DELETE` (`404`/`410` count as success). HTTP
    errors map `401 → auth`, `412 → conflict`, `410 → gone`, other non-2xx →
    `remote`.
+6. Session Undo/Redo (`features/calendar/history/`) records raw `.ics` deltas
+   and list rename/colour changes (capped at 50 entries, coalescing rapid edits
+   to the same resource within 3 s). Undo/Redo verify expected `ETag`s so
+   external edits are never overwritten silently; account transitions clear the
+   stack and `delete_calendar` prunes entries for that collection.
 
 ## The three invariants
 

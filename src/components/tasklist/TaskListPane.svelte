@@ -14,6 +14,7 @@
         type TaskPatch,
     } from '../../lib/domain';
     import { taskListQueryArgs, taskListState } from '../../lib/taskList.svelte';
+    import { store } from '../../lib/store.svelte';
     import './tasklist.css';
     import { commands, useAutoQuery } from '../../lib/safeInvoke.svelte';
     import { useActiveCalendars } from '../../lib/sharedQueries.svelte';
@@ -174,7 +175,7 @@
     >
         {#if filtered.length === 0}
             <div class="task-empty">
-                <span class="dim">no tasks match.</span>
+                <span class="dim">{store.isCalendarLoading ? 'loading tasks...' : 'no tasks match.'}</span>
             </div>
         {:else}
             {#each flatNestedFiltered as item (item.task.id)}

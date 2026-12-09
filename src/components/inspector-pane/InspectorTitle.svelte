@@ -18,10 +18,11 @@
         value: string;
         onchange: (value: string) => void;
         disabled?: boolean;
+        isNew?: boolean;
         quickEdit?: InspectorTitleQuickEdit;
     }
 
-    let { value, onchange, disabled = false, quickEdit }: Props = $props();
+    let { value, onchange, disabled = false, isNew = false, quickEdit }: Props = $props();
 
     let localValue = $state(untrack(() => value));
     let lastPropValue = untrack(() => value);
@@ -65,11 +66,19 @@
             node.style.height = `${node.scrollHeight}px`;
         }
         resize();
+        if (isNew && !disabled) {
+            node.focus();
+        }
         return { update: resize };
     }
 
     function handleInput() {
         dirty = true;
+        // New task drafts stay purely local until the user finishes (Enter, blur, or close).
+        if (isNew) {
+            writer.cancel();
+            return;
+        }
         if (quickEdit !== undefined && !ignoreQuickEdit) {
             const candidate = parseTaskTitleQuickEdit(
                 localValue,
@@ -164,7 +173,7 @@
     {disabled}
     rows="1"
     class="inspector-title-input"
-    placeholder="Untitled"
+    placeholder={isNew ? 'New task' : 'Untitled'}
     aria-label="Title"
     spellcheck="false"
     oninput={handleInput}
