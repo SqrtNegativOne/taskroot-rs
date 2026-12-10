@@ -77,9 +77,16 @@ fn adding_a_reminder_creates_a_tasks_org_alarm_block() {
 
     let written = write_task_resource(&raw, &task).unwrap();
 
-    assert!(written.contains(
-        "BEGIN:VALARM\r\nTRIGGER;RELATED=START:-PT60M\r\nACTION:DISPLAY\r\nDESCRIPTION:Default Tasks.org description\r\nEND:VALARM\r\nEND:VTODO\r\n"
-    ));
+    assert_contains_lines(
+        &written,
+        &[
+            "BEGIN:VALARM",
+            "TRIGGER;RELATED=START:-PT60M",
+            "ACTION:DISPLAY",
+            "DESCRIPTION:Default Tasks.org description",
+            "END:VALARM",
+        ],
+    );
     assert_eq!(read_task(&written).alarms, task.alarms);
 }
 
@@ -121,9 +128,16 @@ fn create_task_resource_emits_a_valarm_block() {
 
     let created = create_task_resource(&task).unwrap();
 
-    assert!(created.contains(
-        "BEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nACTION:DISPLAY\r\nDESCRIPTION:Default Tasks.org description\r\nEND:VALARM\r\nEND:VTODO\r\n"
-    ));
+    assert_contains_lines(
+        &created,
+        &[
+            "BEGIN:VALARM",
+            "TRIGGER;RELATED=END:-PT15M",
+            "ACTION:DISPLAY",
+            "DESCRIPTION:Default Tasks.org description",
+            "END:VALARM",
+        ],
+    );
     assert_eq!(read_task(&created).alarms, task.alarms);
 }
 
@@ -148,7 +162,16 @@ END:VTODO\r\nEND:VCALENDAR\r\n";
     }]);
     let edited = write_task_resource(raw, &task).unwrap();
 
-    assert!(edited.contains("BEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER;RELATED=END:-PT45S\r\nDESCRIPTION:unmodelled\r\nEND:VALARM"));
+    assert_contains_lines(
+        &edited,
+        &[
+            "BEGIN:VALARM",
+            "ACTION:AUDIO",
+            "TRIGGER;RELATED=END:-PT45S",
+            "DESCRIPTION:unmodelled",
+            "END:VALARM",
+        ],
+    );
     assert!(edited.contains("ACTION:DISPLAY"));
     assert!(edited.contains("DESCRIPTION:supported"));
     assert!(edited.contains("TRIGGER;RELATED=END:-PT30M"));
@@ -157,7 +180,16 @@ END:VTODO\r\nEND:VCALENDAR\r\n";
 
     task.alarms = None;
     let cleared = write_task_resource(&edited, &task).unwrap();
-    assert!(cleared.contains("BEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER;RELATED=END:-PT45S\r\nDESCRIPTION:unmodelled\r\nEND:VALARM"));
+    assert_contains_lines(
+        &cleared,
+        &[
+            "BEGIN:VALARM",
+            "ACTION:AUDIO",
+            "TRIGGER;RELATED=END:-PT45S",
+            "DESCRIPTION:unmodelled",
+            "END:VALARM",
+        ],
+    );
     assert!(!cleared.contains("DESCRIPTION:supported"));
     assert_eq!(read_task(&cleared).alarms, None);
 }

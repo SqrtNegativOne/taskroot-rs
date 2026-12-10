@@ -50,8 +50,14 @@ pub(super) fn fixture(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src/features/calendar/ics/fixtures")
         .join(name);
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("fixture {} is unreadable: {error}", path.display()))
+    let raw = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("fixture {} is unreadable: {error}", path.display()));
+    normalize_crlf(&raw)
+}
+
+/// Git can check fixtures out with the platform newline; iCalendar uses CRLF.
+fn normalize_crlf(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
 pub(super) fn read_one(raw: &str) -> AppEvent {
@@ -80,6 +86,15 @@ pub(super) fn content_lines(raw: &str) -> Vec<String> {
         }
     }
     lines
+}
+
+/// Assert that `raw` contains `expected` as consecutive unfolded lines.
+pub(super) fn assert_contains_lines(raw: &str, expected: &[&str]) {
+    let lines = content_lines(raw);
+    let found = lines
+        .windows(expected.len())
+        .any(|window| window.iter().map(String::as_str).eq(expected.iter().copied()));
+    assert!(found, "expected lines {expected:?} not found in:\n{raw}");
 }
 
 fn line_property_name(line: &str) -> &str {
