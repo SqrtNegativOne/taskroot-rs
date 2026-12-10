@@ -77,6 +77,7 @@ pub fn configure_dev_webview_storage(context: &tauri::Context) {
 
 /// Configure Chromium / `WebView2` arguments to prevent background throttling
 /// and renderer suspension when windows are inactive or when the display sleeps.
+#[cfg_attr(not(target_os = "windows"), allow(clippy::missing_const_for_fn))]
 pub fn configure_webview_flags() {
     #[cfg(target_os = "windows")]
     {

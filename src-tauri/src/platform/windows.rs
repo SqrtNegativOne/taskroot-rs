@@ -98,6 +98,7 @@ pub async fn set_minitracker_visible(app: &AppHandle, visible: bool) -> tauri::R
 /// Windows keeps the taskbar above ordinary topmost windows after it is
 /// activated, so the guard reasserts the bar's place at the top of the topmost
 /// band. The screen-effect overlay is left above it.
+#[cfg_attr(not(target_os = "windows"), allow(clippy::missing_const_for_fn))]
 pub fn start_minitracker_topmost_guard(app: &AppHandle) {
     #[cfg(target_os = "windows")]
     {
