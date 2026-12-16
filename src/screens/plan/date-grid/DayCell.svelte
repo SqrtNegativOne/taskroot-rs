@@ -7,6 +7,7 @@
     import { formatHhMm, minutesSinceMidnight, sameDay, ymd } from '../../../lib/time';
     import TaskCircle from '../../../components/TaskCircle.svelte';
     import { chipOverflow } from './overflow';
+    import type { DragState } from '../drag/pointer.svelte';
 
     const OPACITY_FADED = 0.4;
     const OPACITY_READ_ONLY = 0.6;
@@ -42,7 +43,7 @@
         events: EventInstance[];
         taskDates?: TaskDateInstance[];
         isSingleWeek: boolean;
-        dragState?: import('../day-timeline/types').DragState;
+        dragState?: DragState;
         selectedEventId?: string;
         onEventDragStart?: (e: PointerEvent, ev: EventInstance) => void;
         onTaskDragStart?: (e: PointerEvent, marker: TaskDateInstance) => void;

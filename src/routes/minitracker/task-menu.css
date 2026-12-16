@@ -6,6 +6,7 @@
     overflow: hidden;
     background: var(--bg-glass);
     border-top: 1px solid var(--border);
+    font-family: var(--sans);
 }
 
 .task-menu .menu-input {
@@ -79,7 +80,7 @@
     display: flex;
     flex: none;
     align-items: stretch;
-    height: 34px;
+    min-height: 34px;
     border-bottom: 1px solid var(--border-soft);
     background: var(--bg-highlight);
 }
@@ -89,12 +90,12 @@
     flex: 1;
     align-items: center;
     min-width: 0;
-    padding: 0 12px;
-    overflow: hidden;
+    padding: 6px 12px;
     color: var(--fg);
     font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .task-menu .selected-clear,
@@ -127,8 +128,8 @@
     justify-content: space-between;
     gap: 8px;
     min-width: 0;
-    height: 34px;
-    padding: 0 12px;
+    min-height: 34px;
+    padding: 6px 12px;
     border: none;
     border-left: 2px solid transparent;
     background: transparent;
@@ -141,7 +142,7 @@
 .task-menu .task-row:hover,
 .task-menu .task-row:focus-visible { background: var(--bg-surface-hover); outline: none; }
 .task-menu .task-row.active { border-left-color: var(--accent); background: var(--accent-soft); }
-.task-menu .task-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-menu .task-title { min-width: 0; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .task-menu .task-badge {
     flex: none;
     color: var(--accent);

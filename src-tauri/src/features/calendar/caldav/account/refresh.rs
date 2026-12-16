@@ -46,9 +46,20 @@ impl AccountService {
     {
         let total_start = Instant::now();
         let _guard = self.gate.read().await;
+        let gate_ms = total_start.elapsed().as_millis();
+        let client_start = Instant::now();
         let mut registry = self.repository.read()?;
         let profile = registry.active().ok_or_else(no_account)?.clone();
         let client = self.cached_or_load_client(&profile)?;
+        let client_ms = client_start.elapsed().as_millis();
+        crate::perf::log(
+            "refresh",
+            &format!(
+                "begin gate={gate_ms}ms client={client_ms}ms host={} cached_calendars={}",
+                profile.account.server_url,
+                profile.account.calendars.len()
+            ),
+        );
 
         let propfind_start = Instant::now();
         let mut account = profile.account;
@@ -167,16 +178,18 @@ where
         let (component, collection, elapsed_ms) = joined
             .map_err(|error| AppError::Internal(format!("Collection fetch task panicked: {error}")))??;
         let count = collection.resources.len();
-        eprintln!(
-            "[caldav] collection {} ({component}): {count} items in {elapsed_ms}ms",
-            collection.href
-        );
-        total_resources = total_resources.saturating_add(count);
+        let parse_start = Instant::now();
         state
             .write(|store| {
                 ops::apply_collection_resources(store, collection);
             })
             .await;
+        let parse_ms = parse_start.elapsed().as_millis();
+        crate::perf::log(
+            "refresh",
+            &format!("collection ({component}): items={count} fetch={elapsed_ms}ms parse={parse_ms}ms"),
+        );
+        total_resources = total_resources.saturating_add(count);
         on_progress(RefreshProgress::Collection(component));
     }
 
@@ -184,7 +197,10 @@ where
 }
 
 fn log_refresh(propfind_ms: u128, fetch_ms: u128, total_ms: u128, resource_count: usize) {
-    eprintln!(
-        "[caldav] refresh done: propfind={propfind_ms}ms, fetch={fetch_ms}ms, total={total_ms}ms, resources={resource_count}"
+    crate::perf::log(
+        "refresh",
+        &format!(
+            "done propfind={propfind_ms}ms fetch={fetch_ms}ms total={total_ms}ms resources={resource_count}"
+        ),
     );
 }

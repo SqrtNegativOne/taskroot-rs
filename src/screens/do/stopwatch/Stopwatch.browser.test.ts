@@ -138,7 +138,7 @@ describe('Do screen shared focus', () => {
         render(Stopwatch);
 
         await fireEvent.click(screen.getByRole('button', { name: 'Toggle stopwatch' }));
-        await waitFor(() => { expect(stopwatchState.running).toBe(true); });
+        await waitFor(() => { expect(stopwatchState.isActivelyWorking).toBe(true); });
         expect(await screen.findByText('Reading')).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -148,7 +148,7 @@ describe('Do screen shared focus', () => {
         render(Stopwatch);
 
         await fireEvent.keyDown(window, { code: 'Space' });
-        await waitFor(() => { expect(stopwatchState.running).toBe(true); });
+        await waitFor(() => { expect(stopwatchState.isActivelyWorking).toBe(true); });
         await fireEvent.keyDown(window, { code: 'Enter', ctrlKey: true });
         expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -166,7 +166,7 @@ describe('Do screen clock shortcuts', () => {
         editor.remove();
 
         expect(allowedDefault).toBe(true);
-        expect(stopwatchState.running).toBe(false);
+        expect(stopwatchState.isActivelyWorking).toBe(false);
         expect(tauri.invoke).not.toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
     });
 
@@ -177,7 +177,7 @@ describe('Do screen clock shortcuts', () => {
         render(Stopwatch);
 
         expect(await fireEvent.keyDown(window, { code: 'KeyP' })).toBe(false);
-        await waitFor(() => { expect(stopwatchState.isPaused).toBe(true); });
+        await waitFor(() => { expect(stopwatchState.isTimedPause).toBe(true); });
         expect(tauri.invoke).toHaveBeenCalledWith('toggle_pause', undefined, undefined);
 
         expect(await fireEvent.keyDown(window, { code: 'ArrowRight' })).toBe(false);
@@ -203,7 +203,7 @@ describe('Do screen clock shortcuts', () => {
         await waitFor(() => { expect(stopwatchState.workMs).toBe(0); });
         unmount();
         expect(await fireEvent.keyDown(window, { code: 'Space' })).toBe(true);
-        expect(stopwatchState.running).toBe(false);
+        expect(stopwatchState.isActivelyWorking).toBe(false);
         expect(tauri.invoke).not.toHaveBeenCalledWith('toggle_stopwatch', undefined, undefined);
     });
 });

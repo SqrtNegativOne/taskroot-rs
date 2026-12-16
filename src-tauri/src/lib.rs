@@ -10,6 +10,7 @@ pub mod error;
 pub mod features;
 pub mod ipc;
 pub mod ipc_events;
+pub mod perf;
 pub mod platform;
 pub mod settings;
 pub mod storage;

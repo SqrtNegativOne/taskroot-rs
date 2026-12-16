@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { mountEffectRoot } from '../../../lib/effectRootHarness.svelte';
-import { createPointerGestureRecognizer } from './hooks/pointerGesture.svelte';
+import { createPointerGestureRecognizer } from '../drag/pointer.svelte';
 import { attachDaySnap, daySnapTarget, snapDayScroll } from './scrollSnap';
 
 const IDLE_SNAP_DELAY_MS = 200;

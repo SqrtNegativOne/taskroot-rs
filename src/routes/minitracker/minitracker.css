@@ -39,13 +39,16 @@ body,
 }
 
 .minitracker-time {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
+    justify-content: center;
     padding: 0 12px;
     font-family: var(--mono);
     font-size: 26px;
     font-weight: normal;
+    font-variant-numeric: tabular-nums;
     line-height: 1;
     white-space: nowrap;
     cursor: grab;
@@ -56,23 +59,79 @@ body,
     cursor: grabbing;
 }
 
+.minitracker-digits {
+    transition: opacity 0.15s ease;
+}
+
+.minitracker-digits.is-paused {
+    opacity: 0.3;
+}
+
+.minitracker-digits.is-flashing {
+    opacity: 0.4;
+}
+
+.minitracker-status-icon {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--fg);
+    filter: drop-shadow(0 1px 2px var(--shadow-heavy));
+}
+
+.minitracker-status-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.minitracker-status-icon.is-play {
+    animation: minitracker-play-flash 600ms ease-out forwards;
+}
+
+@keyframes minitracker-play-flash {
+    0% {
+        opacity: 0;
+        transform: scale(0.8);
+    }
+    20% {
+        opacity: 1;
+        transform: scale(1.08);
+    }
+    55% {
+        opacity: 0.95;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.12);
+    }
+}
+
 .minitracker-task {
     display: flex;
     flex: 1;
-    align-items: center;
+    align-items: safe center;
     min-width: 0;
-    padding: 0 12px;
+    padding: 4px 12px;
     overflow: hidden;
     border: none;
     border-left: 1px solid var(--border);
     background: transparent;
     color: var(--fg-dim);
-    font: inherit;
+    font-family: var(--sans);
     font-size: 13px;
+    line-height: 1.25;
     text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     cursor: pointer;
+}
+
+.minitracker-task-label {
+    min-width: 0;
 }
 
 .minitracker-task.has-task,

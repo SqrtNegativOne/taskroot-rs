@@ -1,6 +1,8 @@
 <script lang="ts">
     import { MINUTES_IN_HOUR, PX_PER_MIN, SNAP_MIN } from '../constants';
-    import type { CreationRange, DragState, LaidEvent } from '../types';
+    import type { CreationRange, LaidEvent } from '../types';
+    import type { DragState } from '../../drag/pointer.svelte';
+    import type { EventDragStart } from '../../drag/controllers.svelte';
     import type { EventInstance, AppCalendar } from '../../../../lib/domain';
     import { isEventReadOnly } from '../../../../lib/domain';
     import { MS_PER_MINUTE, parseLocalYmd, sameDay, ymd } from '../../../../lib/time';
@@ -11,7 +13,7 @@
     import CurrentTimeLine from './CurrentTimeLine.svelte';
     import CreationPreview from './CreationPreview.svelte';
     import DropPreview from './DropPreview.svelte';
-    import { createPointerGestureRecognizer } from '../hooks/pointerGesture.svelte';
+    import { createPointerGestureRecognizer } from '../../drag/pointer.svelte';
 
     let {
         date,
@@ -21,7 +23,7 @@
         dragState,
         selectedEventId,
         onResizeEvent,
-        onMoveEvent,
+        onEventDragStart,
         onEventClick,
         onAddEvent,
         onToggleTask,
@@ -36,7 +38,7 @@
         dragState?: DragState;
         selectedEventId?: string;
         onResizeEvent?: (event: EventInstance, startTime: string, endTime: string) => void;
-        onMoveEvent?: (event: EventInstance, startTime: string, endTime: string) => void;
+        onEventDragStart?: EventDragStart;
         onEventClick?: (ev: EventInstance) => void;
         onAddEvent?: (d: Date, start: number, end: number) => Promise<string | undefined>;
         onToggleTask?: (taskId: string) => void;
@@ -180,11 +182,12 @@
             {lanes}
             {startMinute}
             selected={event.id === selectedEventId}
+            isDragging={dragState?.event?.occurrenceKey === event.occurrenceKey}
             readOnly={readOnlyEventIds.has(event.id)}
             {calendars}
             {nowMs}
             onResize={(ev, s, e) => emitTimeRange(ev, s, e, onResizeEvent)}
-            onMove={(ev, s, e) => emitTimeRange(ev, s, e, onMoveEvent)}
+            onDragStart={onEventDragStart}
             {onEventClick}
             {onToggleTask}
         />

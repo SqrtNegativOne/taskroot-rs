@@ -8,6 +8,8 @@ import { store } from '../../../lib/store.svelte';
 import { useNow } from '../../../lib/useNow.svelte';
 import { notifyBreakTransition, playErrorSound, playTaskStartSound } from './feedback';
 
+export { splitTime, stopwatchDisplay, type StopwatchDisplaySource } from './display';
+
 let now: { get ms(): number };
 $effect.root(() => {
     now = useNow();
@@ -80,24 +82,41 @@ export class StopwatchController {
         this.labelSource = payload.labelSource;
     }
 
-    get running() {
-        return this.phase === 'running';
+    /** Work is actively ticking (running and not inside a timed pause). */
+    get isActivelyWorking(): boolean {
+        return this.phase === 'running' && !this.isTimedPause;
     }
 
-    get isBreak() {
+    get isBreak(): boolean {
         return this.phase === 'breaking';
     }
 
-    get isStopped() {
+    get isStopped(): boolean {
         return this.phase === 'stopped';
     }
 
-    get isCountdown() {
+    get isCountdown(): boolean {
         return this.isBreak && store.settings?.clock_style === 'flowtime';
     }
 
-    get isPaused(): boolean {
+    /** Timed pause (`P`) is currently counting down. */
+    get isTimedPause(): boolean {
         return this.pausedUntil !== undefined && this.pausedUntil > now.ms;
+    }
+
+    /** Work is paused, either manually (`Space`) or by a timed pause (`P`). */
+    get isPaused(): boolean {
+        return this.phase === 'paused' || this.isTimedPause;
+    }
+
+    get activeTaskTitle(): string | undefined {
+        if (this.labelSource !== 'task') return undefined;
+        return this.taskTitle ?? this.label;
+    }
+
+    get customLabel(): string | undefined {
+        if (this.labelSource !== 'custom') return undefined;
+        return this.label !== undefined && this.label !== '' ? this.label : undefined;
     }
 
     get pauseRemainingMs(): number {
@@ -125,14 +144,14 @@ export class StopwatchController {
     }
 
     get currentMs(): number {
-        if (this.isPaused) return this.pauseRemainingMs;
+        if (this.isTimedPause) return this.pauseRemainingMs;
         if (this.isBreak) return this.isCountdown ? this.breakRemainingMs : this.breakElapsedMs;
         if (this.isStopped) return 0;
         return this.workMs;
     }
 
-    get isPristine() {
-        return this.phase === 'paused' && this.workMs === 0 && !this.isPaused;
+    get isPristine(): boolean {
+        return this.phase === 'paused' && this.workMs === 0 && !this.isTimedPause;
     }
 
     async toggle(): Promise<void> {
@@ -200,47 +219,6 @@ export class StopwatchController {
 }
 
 export const stopwatchState = new StopwatchController();
-
-export function splitTime(ms: number) {
-    const totalSeconds = Math.floor(ms / 1000);
-    const totalMin = Math.floor(totalSeconds / 60);
-    const remSec = totalSeconds % 60;
-    return {
-        m: totalMin.toString().padStart(2, '0'),
-        s: remSec.toString().padStart(2, '0'),
-        sec: totalSeconds.toString().padStart(2, '0'),
-    };
-}
-
-export interface StopwatchDisplaySource {
-    isPaused: boolean;
-    pauseRemainingMs: number;
-    isBreak: boolean;
-    isCountdown: boolean;
-    breakRemainingMs: number;
-    breakElapsedMs: number;
-    isStopped: boolean;
-    workMs: number;
-    isPristine: boolean;
-}
-
-export function stopwatchDisplay(source: StopwatchDisplaySource): {
-    primaryText: string;
-    showPlayIcon: boolean;
-} {
-    if (source.isPaused) {
-        const { m, s } = splitTime(source.pauseRemainingMs);
-        return { primaryText: `PAUSED ${m}:${s}`, showPlayIcon: false };
-    }
-    if (source.isBreak) {
-        const value = source.isCountdown ? source.breakRemainingMs : source.breakElapsedMs;
-        return { primaryText: splitTime(value).sec, showPlayIcon: false };
-    }
-    if (source.isStopped) {
-        return { primaryText: '00:00', showPlayIcon: false };
-    }
-    return { primaryText: splitTime(source.workMs).m, showPlayIcon: source.isPristine };
-}
 
 let lastInBreak: boolean | undefined;
 let lastTaskId: string | undefined;

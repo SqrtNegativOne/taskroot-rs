@@ -21,7 +21,7 @@ function keyEvent(overrides: Partial<KeyEventLike> = {}): KeyEventLike {
 const DEFAULT_CTX: KeyDispatchContext = {
     isTyping: false,
     menuOpen: false,
-    isPaused: false,
+    isTimedPause: false,
 };
 
 describe('ShiftChordTracker & resolveMinitrackerKeyCommand', () => {
@@ -47,7 +47,7 @@ describe('ShiftChordTracker & resolveMinitrackerKeyCommand', () => {
 
     it('fires shift-chord even when typing, but otherwise allows only Escape to close an open menu while typing', () => {
         const chord = new ShiftChordTracker();
-        const typingOpen: KeyDispatchContext = { isTyping: true, menuOpen: true, isPaused: true };
+        const typingOpen: KeyDispatchContext = { isTyping: true, menuOpen: true, isTimedPause: true };
 
         expect(resolveMinitrackerKeyCommand(keyEvent({ key: 'h' }), typingOpen, chord)).toBeNull();
         expect(resolveMinitrackerKeyCommand(keyEvent({ code: 'Space', key: ' ' }), typingOpen, chord)).toBeNull();
@@ -90,7 +90,7 @@ describe('ShiftChordTracker & resolveMinitrackerKeyCommand', () => {
 
     it('only adjusts pause duration on arrow keys while paused', () => {
         const chord = new ShiftChordTracker();
-        const pausedCtx: KeyDispatchContext = { isTyping: false, menuOpen: false, isPaused: true };
+        const pausedCtx: KeyDispatchContext = { isTyping: false, menuOpen: false, isTimedPause: true };
 
         expect(resolveMinitrackerKeyCommand(keyEvent({ key: 'ArrowUp' }), DEFAULT_CTX, chord)).toBeNull();
         expect(resolveMinitrackerKeyCommand(keyEvent({ key: 'ArrowDown' }), DEFAULT_CTX, chord)).toBeNull();

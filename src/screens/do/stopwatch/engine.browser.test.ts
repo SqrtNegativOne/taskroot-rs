@@ -89,18 +89,30 @@ describe('stopwatch clock projection', () => {
     it('shows the timed pause then resumes work from its deadline', () => {
         apply({ phase: 'running', workElapsed: 30_000, pausedUntil: runtime.now + 60_000 });
 
+        expect(stopwatchState.isTimedPause).toBe(true);
         expect(stopwatchState.isPaused).toBe(true);
+        expect(stopwatchState.isActivelyWorking).toBe(false);
         expect(stopwatchState.currentMs).toBe(60_000);
         runtime.now += 65_000;
+        expect(stopwatchState.isTimedPause).toBe(false);
         expect(stopwatchState.isPaused).toBe(false);
+        expect(stopwatchState.isActivelyWorking).toBe(true);
         expect(stopwatchState.currentMs).toBe(35_000);
+    });
+
+    it('reports manual pause as paused without marking it as a timed pause', () => {
+        apply({ phase: 'paused', workElapsed: 45_000 });
+
+        expect(stopwatchState.isPaused).toBe(true);
+        expect(stopwatchState.isTimedPause).toBe(false);
+        expect(stopwatchState.isActivelyWorking).toBe(false);
     });
 });
 
 describe('stopwatch display', () => {
     function source(overrides: Partial<StopwatchDisplaySource> = {}): StopwatchDisplaySource {
         return {
-            isPaused: false,
+            isTimedPause: false,
             pauseRemainingMs: 0,
             isBreak: false,
             isCountdown: false,

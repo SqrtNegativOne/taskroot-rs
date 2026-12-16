@@ -2,10 +2,13 @@
 .day-event {
     --event-lane: 0;
     --event-lanes: 1;
+    --event-lane-gap: 4px;
+    --event-creation-strip: 24px;
+    --event-lane-step: calc((100% - var(--event-creation-strip) + var(--event-lane-gap)) / var(--event-lanes));
     font-family: var(--sans);
     position: absolute;
-    left: calc((100% / var(--event-lanes)) * var(--event-lane));
-    width: calc((100% / var(--event-lanes)) - 24px);
+    left: calc(var(--event-lane-step) * var(--event-lane));
+    width: calc(var(--event-lane-step) - var(--event-lane-gap));
     background: var(--ev-bg, var(--bg-surface));
     border: 0;
     border-left: 3px solid var(--ev-color, var(--fg-dimmer));
@@ -35,7 +38,6 @@
     outline-offset: -1px;
     filter: brightness(1.1);
 }
-.day-event.is-floating { z-index: 50; box-shadow: 0 8px 24px var(--shadow-medium); opacity: 0.95; cursor: grabbing; }
 .day-event-inner { display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
 .day-event-inner .task-circle { pointer-events: auto; }
 .day-event .day-event-inner .task-circle { border-color: var(--ev-text, var(--on-event)); }

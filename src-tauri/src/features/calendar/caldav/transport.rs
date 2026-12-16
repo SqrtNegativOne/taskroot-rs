@@ -10,7 +10,7 @@
 //! so discovery can follow a redirect and so a delete can treat `404` as
 //! success.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::header::{CONTENT_TYPE, ETAG, IF_MATCH, IF_NONE_MATCH, LOCATION};
 use reqwest::{Method, Url};
@@ -35,6 +35,7 @@ impl HttpClient {
     pub fn new() -> Result<Self, AppError> {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .tcp_nodelay(true)
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map(Self)
@@ -239,16 +240,38 @@ impl CalDavClient {
                 .body(body.to_string());
         }
 
+        let send_start = Instant::now();
         let response = builder
             .send()
             .await
-            .map_err(|error| AppError::Remote(format!("CalDAV request failed: {error}")))?;
+            .map_err(|error| {
+                crate::perf::log(
+                    "http",
+                    &format!(
+                        "{} failed after {}ms: {error}",
+                        request.method,
+                        send_start.elapsed().as_millis()
+                    ),
+                );
+                AppError::Remote(format!("CalDAV request failed: {error}"))
+            })?;
+        let send_ms = send_start.elapsed().as_millis();
         let status = response.status().as_u16();
         let etag = header_string(&response, ETAG);
         let location = header_string(&response, LOCATION);
+        let body_start = Instant::now();
         let body = response.text().await.map_err(|error| {
             AppError::Remote(format!("CalDAV response could not be read: {error}"))
         })?;
+        let body_ms = body_start.elapsed().as_millis();
+        crate::perf::log(
+            "http",
+            &format!(
+                "{} status={status} send={send_ms}ms body={body_ms}ms bytes={}",
+                request.method,
+                body.len()
+            ),
+        );
 
         Ok(Response {
             status,

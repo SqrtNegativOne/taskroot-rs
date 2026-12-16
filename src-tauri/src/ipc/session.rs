@@ -137,9 +137,13 @@ async fn load_all_inner(app: &AppHandle, report_error_status: bool) -> Result<()
 pub(crate) fn start_load(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         for attempt in 1..=STARTUP_LOAD_ATTEMPTS {
+            crate::perf::log("startup", &format!("load attempt {attempt} start"));
             let is_last = attempt == STARTUP_LOAD_ATTEMPTS;
             match load_all_inner(&app, is_last).await {
-                Ok(()) => return,
+                Ok(()) => {
+                    crate::perf::log("startup", &format!("load attempt {attempt} ready"));
+                    return;
+                }
                 Err(error) => {
                     let retry = matches!(&error, AppError::Remote(_)) && !is_last;
                     if !retry {
@@ -153,11 +157,18 @@ pub(crate) fn start_load(app: AppHandle) {
                                 },
                             );
                         }
-                        eprintln!("Startup load failed: {error}");
+                        crate::perf::log("startup", &format!("load failed: {error}"));
                         return;
                     }
-                    eprintln!("Startup load attempt {attempt} failed, retrying: {error}");
-                    tokio::time::sleep(retry_delay(attempt)).await;
+                    let delay = retry_delay(attempt);
+                    crate::perf::log(
+                        "startup",
+                        &format!(
+                            "load attempt {attempt} failed ({error}); retrying in {}ms",
+                            delay.as_millis()
+                        ),
+                    );
+                    tokio::time::sleep(delay).await;
                 }
             }
         }

@@ -21,9 +21,9 @@
     type="button"
     aria-label="Toggle stopwatch"
     class="stopwatch-display"
-    class:is-running={engine.phase === 'running'}
+    class:is-running={engine.isActivelyWorking}
     class:is-pristine={engine.isPristine}
-    class:is-paused={engine.isPaused}
+    class:is-paused={engine.isTimedPause}
     class:is-breaking={engine.phase === 'breaking'}
     class:is-stopped={engine.phase === 'stopped'}
     onclick={onToggle}

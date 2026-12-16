@@ -85,6 +85,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     })?;
 
     let data_dir = platform::app_data_dir(&handle)?;
+    crate::perf::init(data_dir.join("perf.log"));
     let stopwatch_manager = stopwatch::StopwatchManager::load(&data_dir);
     let initial_stopwatch = stopwatch_manager.snapshot().ok();
     app.manage(stopwatch_manager);

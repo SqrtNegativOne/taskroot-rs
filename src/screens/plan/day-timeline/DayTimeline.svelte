@@ -1,7 +1,12 @@
 <script lang="ts">
     import './day-timeline.css';
     import { onMount, untrack } from 'svelte';
-    import type { DragState } from './types';
+    import type { DragState } from '../drag/pointer.svelte';
+    import {
+        createEventDragController,
+        type EventDragStart,
+    } from '../drag/controllers.svelte';
+    import { createReschedulePrompt } from '../drag/reschedule.svelte';
     import { MINUTES_IN_HOUR, PX_PER_MIN, NUM_DAYS_OPTIONS } from './constants';
     import { resolveStartHour } from '../snapping';
     import type { AppCalendar, EventInstance, AppEventFilter, FilterGroup } from '../../../lib/domain';
@@ -19,7 +24,6 @@
     import { persistState, persistedKeys } from '../../../lib/persisted.svelte';
     import { useNow } from '../../../lib/useNow.svelte';
     import EventFilterButton from '../../../components/EventFilterButton.svelte';
-    import { createReschedulePrompt } from '../hooks/reschedule.svelte';
     import { attachDaySnap } from './scrollSnap';
     import { createInfiniteTimeline } from './infiniteTimeline.svelte';
     import { startOfLocalDay } from '../infiniteScroll';
@@ -29,6 +33,8 @@
         calendars: propCalendars,
         dragState,
         selectedEventId,
+        onEventDragStart,
+        onEventResize,
         onEventClick,
         onAddEvent,
         variant = 'plan',
@@ -37,6 +43,8 @@
         calendars?: AppCalendar[];
         dragState?: DragState;
         selectedEventId?: string;
+        onEventDragStart?: EventDragStart;
+        onEventResize?: (ev: EventInstance, startTime: string, endTime: string) => void;
         onEventClick?: (ev: EventInstance) => void;
         onAddEvent?: (d: Date, start: number, end: number) => Promise<string | undefined>;
         variant?: 'plan' | 'sidebar';
@@ -51,31 +59,37 @@
         return typeof value === 'number' && NUM_DAYS_OPTIONS.includes(value);
     }
 
-    const reschedulePrompt = createReschedulePrompt();
+    let localDragState = $state<DragState | undefined>(undefined);
+    const localReschedulePrompt = createReschedulePrompt();
 
-    function onResizeEvent(instance: EventInstance, startTime: string, endTime: string) {
-        requestReschedule(instance, startTime, endTime, 'Failed to resize event');
-    }
+    const localStartEventDrag = createEventDragController({
+        setDragState: (ds) => { localDragState = ds; },
+        onReschedule: (instance, payload) => {
+            if (isEventReadOnlyById(instance.id)) return;
+            localReschedulePrompt.request(
+                instance,
+                payload.startTime,
+                payload.endTime,
+                payload.isAllDay,
+                'Failed to move event',
+            );
+        },
+    });
 
-    function onMoveEvent(instance: EventInstance, startTime: string, endTime: string) {
-        requestReschedule(instance, startTime, endTime, 'Failed to move event');
-    }
-
-    function requestReschedule(
-        instance: EventInstance,
-        startTime: string,
-        endTime: string,
-        operation: string,
-    ) {
+    function localResizeEvent(instance: EventInstance, startTime: string, endTime: string) {
         if (isEventReadOnlyById(instance.id)) return;
-        reschedulePrompt.request(
+        localReschedulePrompt.request(
             instance,
             startTime,
             endTime,
-            instance.timing.kind === 'allDay',
-            operation,
+            false,
+            'Failed to resize event',
         );
     }
+
+    let effectiveDragState = $derived(dragState ?? localDragState);
+    let effectiveEventDragStart = $derived(onEventDragStart ?? localStartEventDrag);
+    let effectiveResizeEvent = $derived(onEventResize ?? localResizeEvent);
 
     function isEventReadOnlyById(id: string): boolean {
         return (eventsQuery.data ?? []).some(
@@ -236,10 +250,10 @@
                         {today}
                         laid={planLayout[ymd(d)] ?? []}
                         {startHour}
-                        {dragState}
+                        dragState={effectiveDragState}
                         {selectedEventId}
-                        {onResizeEvent}
-                        {onMoveEvent}
+                        onResizeEvent={effectiveResizeEvent}
+                        onEventDragStart={effectiveEventDragStart}
                         {onEventClick}
                         {onAddEvent}
                         onToggleTask={handleToggleTask}
@@ -253,10 +267,10 @@
     </div>
 
     <RecurringActionModal
-        isOpen={reschedulePrompt.isOpen}
+        isOpen={localReschedulePrompt.isOpen}
         actionType="move"
         modes={['this', 'all']}
-        onConfirm={reschedulePrompt.confirm}
-        onCancel={reschedulePrompt.cancel}
+        onConfirm={localReschedulePrompt.confirm}
+        onCancel={localReschedulePrompt.cancel}
     />
 </section>

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::error::AppError;
 use crate::features::calendar as domain;
 use crate::features::calendar::ops;
@@ -22,11 +24,22 @@ async fn clear_focus(app: &tauri::AppHandle, task_id: &str) {
 #[tauri::command]
 #[specta::specta]
 pub async fn create_task(app: tauri::AppHandle, task: domain::AppTask) -> Result<(), AppError> {
+    let total_start = Instant::now();
     let client = client_for(&app).await?;
+    let client_ms = total_start.elapsed().as_millis();
     let state = store_state(&app)?;
     let default_list = settings_state(&app)?.default_task_list().await;
+    let op_start = Instant::now();
     ops::create_task(&state, &client, task, default_list.as_deref()).await?;
+    let op_ms = op_start.elapsed().as_millis();
     emit_store_updated(&app, StoreChangeScope::tasks());
+    crate::perf::log(
+        "ipc",
+        &format!(
+            "create_task client={client_ms}ms op={op_ms}ms total={}ms",
+            total_start.elapsed().as_millis()
+        ),
+    );
     Ok(())
 }
 
@@ -74,6 +87,15 @@ pub async fn delete_task(app: tauri::AppHandle, id: String) -> Result<(), AppErr
 #[tauri::command]
 #[specta::specta]
 pub async fn get_past_due_task_ids(app: tauri::AppHandle) -> Result<Vec<String>, AppError> {
+    let start = Instant::now();
     let state = store_state(&app)?;
-    Ok(state.read(ops::past_due_task_ids).await)
+    let ids = state.read(ops::past_due_task_ids).await;
+    let ms = start.elapsed().as_millis();
+    if ms >= 25 {
+        crate::perf::log(
+            "query",
+            &format!("get_past_due_task_ids slow={ms}ms count={}", ids.len()),
+        );
+    }
+    Ok(ids)
 }

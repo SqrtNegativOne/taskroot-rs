@@ -1,51 +1,29 @@
 <script lang="ts">
     import { stopwatchState } from './engine.svelte';
+    import { isTypingTarget, resolveStopwatchKeyCommand } from './shortcuts';
     import StopwatchDisplay from './StopwatchDisplay.svelte';
     import ActiveTaskDisplay from './ActiveTaskDisplay.svelte';
     import './stopwatch.css';
 
-    let activeTask = $derived.by(() => {
-        if (stopwatchState.labelSource !== 'task') return undefined;
-        const title = stopwatchState.taskTitle ?? stopwatchState.label;
-        return title !== undefined ? { title } : undefined;
-    });
+    let activeTask = $derived(
+        stopwatchState.activeTaskTitle !== undefined
+            ? { title: stopwatchState.activeTaskTitle }
+            : undefined,
+    );
 
-    // P toggles the timed pause; arrow keys resize an active pause by a minute.
-    function handlePauseKey(e: KeyboardEvent): boolean {
-        if (e.code === "KeyP") {
-            e.preventDefault();
-            void stopwatchState.togglePause();
-            return true;
-        }
-        if (!stopwatchState.isPaused) return false;
-        if (e.code === "ArrowUp" || e.code === "ArrowRight") {
-            e.preventDefault();
-            void stopwatchState.adjustPause(1);
-            return true;
-        }
-        if (e.code === "ArrowDown" || e.code === "ArrowLeft") {
-            e.preventDefault();
-            void stopwatchState.adjustPause(-1);
-            return true;
-        }
-        return false;
-    }
-
-    // Keyboard shortcuts
     function handleKeydown(e: KeyboardEvent) {
-        if (e.target instanceof HTMLElement && e.target.matches('input, textarea, [contenteditable]')) {
-            return;
-        }
+        if (isTypingTarget(e.target)) return;
 
-        if (handlePauseKey(e)) return;
-
-        if (e.code === "Space") {
+        const cmd = resolveStopwatchKeyCommand(e, stopwatchState.isTimedPause);
+        if (cmd !== null) {
             e.preventDefault();
-            void stopwatchState.toggle();
+            if (cmd.kind === 'togglePause') void stopwatchState.togglePause();
+            else if (cmd.kind === 'adjustPause') void stopwatchState.adjustPause(cmd.delta);
+            else void stopwatchState.toggle();
             return;
         }
 
-        if (e.code === "KeyR" && (e.metaKey || e.ctrlKey)) {
+        if (e.code === 'KeyR' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             void stopwatchState.reset();
         }

@@ -67,6 +67,18 @@ pub struct StopwatchState {
 }
 
 impl StopwatchState {
+    /// Whether a timed pause (`P`) is currently holding work at `now`.
+    #[must_use]
+    pub fn is_timed_pause(&self, now: u64) -> bool {
+        self.paused_until.is_some_and(|until| until > now)
+    }
+
+    /// Whether work is actively ticking at `now` (running and not in a timed pause).
+    #[must_use]
+    pub fn is_actively_working(&self, now: u64) -> bool {
+        self.phase == StopwatchPhase::Running && !self.is_timed_pause(now)
+    }
+
     #[must_use]
     pub fn work_ms(&self, now: u64) -> u64 {
         if self.phase != StopwatchPhase::Running {
@@ -148,7 +160,7 @@ impl StopwatchState {
     ///
     /// Returns [`AppError::InvalidInput`] when a break is active.
     pub fn toggle_work(&mut self, now: u64) -> Result<Vec<StopwatchHistoryEntry>, AppError> {
-        let pause_was_active = self.paused_until.is_some_and(|until| until > now);
+        let pause_was_active = self.is_timed_pause(now);
         self.expire_pause(now);
 
         if pause_was_active || self.paused_until.is_some() {
@@ -256,7 +268,7 @@ impl StopwatchState {
 
     /// Pause or resume the timed pause (`P`).
     pub fn toggle_pause(&mut self, now: u64, minutes: u64) -> Vec<StopwatchHistoryEntry> {
-        let pause_was_active = self.paused_until.is_some_and(|until| until > now);
+        let pause_was_active = self.is_timed_pause(now);
         self.expire_pause(now);
 
         if pause_was_active {

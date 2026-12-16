@@ -4,11 +4,12 @@ import { makeInstance, makeTaskDateInstance } from '../../../test/factories';
 import { MS_PER_MINUTE, ymd } from '../../../lib/time';
 import {
     DEFAULT_DROP_DURATION_MINUTES,
+    eventDropPayload,
     gridDayDropPayload,
     movedTaskDateValue,
+    taskMarkerDropFor,
     timelineDropPayload,
-} from './dropPayload';
-import { taskMarkerDropFor } from '../hooks/taskDrag.svelte';
+} from './payloads';
 import { MINUTES_PER_DAY, snappedDropMinuteFrom } from '../snapping';
 import { PX_PER_MIN, SNAP_MIN } from '../day-timeline/constants';
 
@@ -113,6 +114,24 @@ describe('timelineDropPayload', () => {
     });
 });
 
+describe('eventDropPayload', () => {
+    it('treats dropping onto the exact same slot as a no-op', () => {
+        const event = timed('t1', new Date(2026, 8, 7, 9, 30), new Date(2026, 8, 7, 10, 30));
+        expect(
+            eventDropPayload(event, { kind: 'day-time', date: '2026-09-07', minute: 9 * 60 + 30 }),
+        ).toBeUndefined();
+        expect(eventDropPayload(event, { kind: 'grid-day', date: '2026-09-07' })).toBeUndefined();
+
+        const moved = eventDropPayload(event, {
+            kind: 'day-time',
+            date: '2026-09-08',
+            minute: 9 * 60 + 30,
+        });
+        expect(moved).toBeDefined();
+        expect(ymd(new Date(moved!.startTime))).toBe('2026-09-08');
+    });
+});
+
 describe('movedTaskDateValue & taskMarkerDropFor', () => {
     it('moves a date-only marker to the target YYYY-MM-DD and ignores same-day drops', () => {
         const timing = { kind: 'allDay' as const, date: '2026-09-07' };
@@ -137,15 +156,23 @@ describe('movedTaskDateValue & taskMarkerDropFor', () => {
         const dueMarker = makeTaskDateInstance({
             taskId: 't1',
             kind: 'due',
-            timing: { kind: 'timed', start: new Date(2026, 8, 7, 14, 15).toISOString(), timezone: null },
+            timing: {
+                kind: 'timed',
+                start: new Date(2026, 8, 7, 14, 15).toISOString(),
+                timezone: null,
+            },
         });
 
-        expect(taskMarkerDropFor(startMarker, { kind: 'grid-day', date: '2026-09-09' }, 30)).toEqual({
-            kind: 'move',
-            field: 'start',
-            value: '2026-09-09',
-        });
-        expect(taskMarkerDropFor(startMarker, { kind: 'grid-day', date: '2026-09-07' }, 30)).toBeUndefined();
+        expect(taskMarkerDropFor(startMarker, { kind: 'grid-day', date: '2026-09-09' }, 30)).toEqual(
+            {
+                kind: 'move',
+                field: 'start',
+                value: '2026-09-09',
+            },
+        );
+        expect(
+            taskMarkerDropFor(startMarker, { kind: 'grid-day', date: '2026-09-07' }, 30),
+        ).toBeUndefined();
         expect(taskMarkerDropFor(dueMarker, { kind: 'grid-day', date: '2026-09-10' }, 30)).toEqual({
             kind: 'move',
             field: 'due',

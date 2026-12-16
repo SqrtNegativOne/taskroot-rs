@@ -1,5 +1,7 @@
 //! Task writes: create/update/delete plus the recurring-task completion guard.
 
+use std::time::Instant;
+
 use chrono::Utc;
 
 use crate::error::AppError;
@@ -31,12 +33,21 @@ pub async fn create_task(
     task: AppTask,
     default_collection: Option<&str>,
 ) -> Result<AppTask, AppError> {
+    let start = Instant::now();
     let _write_guard = state.lock_writes().await;
+    let lock_ms = start.elapsed().as_millis();
     let (created, change) = create_task_unlocked(state, client, task, default_collection).await?;
     state.record_history(HistoryEntry::new(
         format!("Create task \"{}\"", short_label(&created.title)),
         vec![change],
     ));
+    crate::perf::log(
+        "store",
+        &format!(
+            "create_task lock_wait={lock_ms}ms total={}ms",
+            start.elapsed().as_millis()
+        ),
+    );
     Ok(created)
 }
 
@@ -62,10 +73,13 @@ pub(super) async fn create_task_unlocked(
         })
         .await?;
 
+    let put_start = Instant::now();
     let etag = client.put_resource(&href, &raw, None, true).await?;
+    let put_ms = put_start.elapsed().as_millis();
 
     task.remote_id = Some(RemoteId(href.clone()));
     task.remote_collection_id = Some(CollectionId(collection.href.clone()));
+    let store_start = Instant::now();
     state
         .write(|store| {
             apply_resource_create(
@@ -78,6 +92,13 @@ pub(super) async fn create_task_unlocked(
             )
         })
         .await?;
+    crate::perf::log(
+        "store",
+        &format!(
+            "create_task_unlocked put={put_ms}ms store_write={}ms",
+            store_start.elapsed().as_millis()
+        ),
+    );
     let change = HistoryChange::ResourceCreate {
         href,
         collection: collection.href,

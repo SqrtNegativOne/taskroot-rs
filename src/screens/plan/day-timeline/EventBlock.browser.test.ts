@@ -69,8 +69,8 @@ describe('EventBlock geometry', () => {
         expect(screen.getByText('05:00 – 07:00')).toBeTruthy();
     });
 
-    it('clamps upward move and top-edge resize at startMinute', async () => {
-        const onMove = vi.fn();
+    it('forwards body pointerdown to onDragStart and clamps top-edge resize at startMinute', async () => {
+        const onDragStart = vi.fn();
         const onResize = vi.fn();
         const event = makeInstance();
         const { container } = render(EventBlock, {
@@ -81,16 +81,15 @@ describe('EventBlock geometry', () => {
                 lane: 0,
                 lanes: 1,
                 startMinute: 6 * 60,
-                onMove,
+                onDragStart,
                 onResize,
             },
         });
 
         const block = container.querySelector<HTMLElement>('.day-event')!;
         await fireEvent.pointerDown(block, { button: 0, clientY: 200 });
-        window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 20 }));
-        window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 20 }));
-        expect(onMove).toHaveBeenCalledWith(event, 6 * 60, 7 * 60);
+        expect(onDragStart).toHaveBeenCalledTimes(1);
+        expect(onDragStart.mock.calls[0]?.[1]).toBe(event);
 
         const topHandle = container.querySelector<HTMLElement>('.day-event-handle-top')!;
         await fireEvent.pointerDown(topHandle, { button: 0, clientY: 200 });

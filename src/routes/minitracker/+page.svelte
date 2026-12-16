@@ -7,6 +7,7 @@
     import { persistState, persistedKeys } from '../../lib/persisted.svelte';
     import { reloadTaskListState, taskListQueryArgs } from '../../lib/taskList.svelte';
     import { stopwatchState, splitTime } from '../../screens/do/stopwatch/engine.svelte';
+    import MinitrackerClock from './MinitrackerClock.svelte';
     import TaskMenu from './TaskMenu.svelte';
     import {
         createMinitrackerController,
@@ -23,13 +24,6 @@
     } from './shortcuts';
     import { DEFAULT_BAR_HEIGHT } from './menuLayout';
     import './minitracker.css';
-
-    const PHASE_COLORS = {
-        paused: 'var(--fg-muted)',
-        running: 'var(--fg)',
-        breaking: 'var(--success)',
-        stopped: 'var(--fg-muted)',
-    } as const;
 
     let isDimmed = $state(false);
     let baseAlpha = $derived(
@@ -94,22 +88,23 @@
         if (id === undefined || stopwatchState.labelSource !== 'task') return undefined;
         const fromList = tasks.find((task) => task.id === id);
         if (fromList !== undefined) return fromList;
-        const title = stopwatchState.taskTitle ?? stopwatchState.label;
+        const title = stopwatchState.activeTaskTitle;
         if (title === undefined) return undefined;
         return { id, title, status: 'todo' };
     });
     let timeParts = $derived(splitTime(stopwatchState.currentMs));
     let timeText = $derived(stopwatchState.isBreak ? timeParts.sec : timeParts.m);
-    let textColor = $derived(PHASE_COLORS[stopwatchState.phase]);
-    let customLabel = $derived(
-        stopwatchState.labelSource === 'custom' ? stopwatchState.label : undefined,
-    );
-    let hasCustomLabel = $derived(customLabel !== undefined && customLabel !== '');
+    let textColor = $derived.by(() => {
+        if (stopwatchState.isPaused) return 'var(--fg-muted)';
+        if (stopwatchState.isBreak) return 'var(--success)';
+        if (stopwatchState.isActivelyWorking) return 'var(--fg)';
+        return 'var(--fg-muted)';
+    });
+    let customLabel = $derived(stopwatchState.customLabel);
+    let hasCustomLabel = $derived(customLabel !== undefined);
     let hasTaskLabel = $derived(stopwatchState.labelSource === 'task' && !hasCustomLabel);
     let barLabel = $derived(
-        hasCustomLabel
-            ? (customLabel ?? '')
-            : (stopwatchState.taskTitle ?? activeTask?.title ?? stopwatchState.label ?? 'select task'),
+        customLabel ?? activeTask?.title ?? stopwatchState.activeTaskTitle ?? 'select task',
     );
 
     const barTitle = $derived(
@@ -145,7 +140,7 @@
                 {
                     isTyping: isTypingTarget(e.target),
                     menuOpen: controller.menuOpen,
-                    isPaused: stopwatchState.isPaused,
+                    isTimedPause: stopwatchState.isTimedPause,
                 },
                 shiftChord,
             );
@@ -190,15 +185,17 @@
         bind:this={barElement}
         style:height={controller.menuOpen ? `${menuBarHeight}px` : '100%'}
     >
-        <span
-            class="minitracker-time"
-            style="color: {textColor}"
-            title="Drag to move"
+        <MinitrackerClock
+            {timeText}
+            {textColor}
+            isPaused={stopwatchState.isPaused}
+            isActive={stopwatchState.isActivelyWorking}
+            hydrated={stopwatchState.hydrated}
             onpointerdown={controller.pointerDown}
             onpointermove={controller.pointerMove}
             onpointerup={controller.pointerUp}
             onpointercancel={controller.pointerUp}
-        >{timeText}</span>
+        />
 
         <button
             type="button"
@@ -210,7 +207,7 @@
             title={barLabel}
             onclick={() => void handleToggleMenu()}
         >
-            {barLabel}
+            <span class="minitracker-task-label">{barLabel}</span>
         </button>
     </div>
 
@@ -218,7 +215,7 @@
         <TaskMenu
             {tasks}
             {activeTask}
-            customLabel={hasCustomLabel ? customLabel : undefined}
+            {customLabel}
             onSelect={(taskId) => void actions.selectTask(tasks, taskId)}
             onStop={() => void actions.stopWorking()}
             onSetCustom={(label) => void actions.setCustomLabel(label)}

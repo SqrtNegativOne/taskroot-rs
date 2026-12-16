@@ -14,7 +14,8 @@
     import { attachWeekSnap } from './weekSnap';
     import { isEventVisible, isEventVisibility, type EventVisibility } from '../../../lib/eventVisibility';
     import { useNow } from '../../../lib/useNow.svelte';
-    import { createSpanResizeController, type SpanResizePreview } from '../hooks/spanResize.svelte';
+    import { createSpanResizeController, type SpanResizePreview } from '../drag/controllers.svelte';
+    import type { DragState } from '../drag/pointer.svelte';
     import { previewColumns, type AllDayRange, type SpanEdge } from './spanResize';
     
     import { commands, useAutoQuery } from '../../../lib/safeInvoke.svelte';
@@ -37,7 +38,7 @@
         onEventResize,
     }: {
         calendars?: AppCalendar[];
-        dragState?: import('../day-timeline/types').DragState;
+        dragState?: DragState;
         selectedEventId?: string;
         onEventDragStart?: (e: PointerEvent, ev: EventInstance) => void;
         onTaskDragStart?: (e: PointerEvent, marker: TaskDateInstance) => void;

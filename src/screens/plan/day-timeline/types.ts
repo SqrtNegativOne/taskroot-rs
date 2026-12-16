@@ -1,4 +1,4 @@
-import type { EventInstance, TaskDateKind } from '../../../lib/domain';
+import type { EventInstance } from '../../../lib/domain';
 
 export interface LaidEvent {
     event: EventInstance;
@@ -16,19 +16,3 @@ export interface CreationRange {
 
 /** A bucketed event before `layoutEvents` assigns it a lane. */
 export type UnlaidEvent = Omit<LaidEvent, 'lane' | 'lanes'>;
-
-export interface DragStateTarget {
-    kind: string;
-    minute?: number;
-    duration?: number;
-    date?: string;
-    start?: number;
-    end?: number;
-    dragOffsetMins?: number;
-}
-
-export interface DragState {
-    target?: DragStateTarget;
-    event?: { id: string };
-    task?: { id: string; markerKind?: TaskDateKind; occurrenceKey?: string };
-}

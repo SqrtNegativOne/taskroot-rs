@@ -1,6 +1,6 @@
 <script lang="ts">
     import { MINUTES_IN_HOUR, PX_PER_MIN } from '../constants';
-    import type { DragStateTarget } from '../types';
+    import type { DragStateTarget } from '../../drag/pointer.svelte';
     import { formatHhMm } from '../../../../lib/time';
 
     let {

@@ -1,3 +1,12 @@
+import {
+    isTypingTarget,
+    resolveStopwatchKeyCommand,
+    type StopwatchKeyCommand,
+    type StopwatchKeyEventLike,
+} from '../../screens/do/stopwatch/shortcuts';
+
+export { isTypingTarget };
+
 export type ShortcutAction = 'toggleDimmed' | 'restoreMainWindow';
 
 export interface KeyboardShortcut {
@@ -7,23 +16,16 @@ export interface KeyboardShortcut {
     readonly action: ShortcutAction;
 }
 
-export interface KeyEventLike {
-    readonly key: string;
-    readonly code: string;
-    readonly ctrlKey: boolean;
-    readonly altKey: boolean;
-    readonly metaKey: boolean;
+export interface KeyEventLike extends StopwatchKeyEventLike {
     readonly shiftKey: boolean;
 }
 
 export type MinitrackerKeyCommand =
+    | StopwatchKeyCommand
     | { readonly kind: 'toggleBreak' }
     | { readonly kind: 'closeMenu' }
     | { readonly kind: 'toggleDimmed' }
-    | { readonly kind: 'restoreMainWindow' }
-    | { readonly kind: 'togglePause' }
-    | { readonly kind: 'adjustPause'; readonly delta: 1 | -1 }
-    | { readonly kind: 'toggleTransport' };
+    | { readonly kind: 'restoreMainWindow' };
 
 export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
     { key: 'h', action: 'toggleDimmed' },
@@ -37,14 +39,6 @@ export function matchesShortcut(e: KeyEventLike, shortcut: KeyboardShortcut): bo
         e.altKey === Boolean(shortcut.alt) &&
         !e.metaKey &&
         !e.shiftKey
-    );
-}
-
-export function isTypingTarget(target: EventTarget | null): boolean {
-    return (
-        typeof HTMLElement !== 'undefined' &&
-        target instanceof HTMLElement &&
-        target.matches('input, textarea, [contenteditable]')
     );
 }
 
@@ -91,21 +85,7 @@ export class ShiftChordTracker {
 export interface KeyDispatchContext {
     readonly isTyping: boolean;
     readonly menuOpen: boolean;
-    readonly isPaused: boolean;
-}
-
-function resolvePauseCommand(key: string, isPaused: boolean): MinitrackerKeyCommand | null {
-    if (key === 'p' || key === 'P') {
-        return { kind: 'togglePause' };
-    }
-    if (!isPaused) return null;
-    if (key === 'ArrowUp' || key === 'ArrowRight') {
-        return { kind: 'adjustPause', delta: 1 };
-    }
-    if (key === 'ArrowDown' || key === 'ArrowLeft') {
-        return { kind: 'adjustPause', delta: -1 };
-    }
-    return null;
+    readonly isTimedPause: boolean;
 }
 
 export function resolveMinitrackerKeyCommand(
@@ -130,12 +110,5 @@ export function resolveMinitrackerKeyCommand(
         return { kind: 'closeMenu' };
     }
 
-    const pauseCmd = resolvePauseCommand(e.key, context.isPaused);
-    if (pauseCmd !== null) return pauseCmd;
-
-    if (e.code === 'Space') {
-        return { kind: 'toggleTransport' };
-    }
-
-    return null;
+    return resolveStopwatchKeyCommand(e, context.isTimedPause);
 }

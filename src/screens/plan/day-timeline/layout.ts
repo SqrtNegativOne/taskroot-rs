@@ -1,32 +1,42 @@
 import type { LaidEvent, UnlaidEvent } from './types';
 
-// Simple overlap layout: assign each event to the earliest lane that's free.
+/**
+ * Overlap layout: assign each event to the earliest free lane and give every
+ * connected overlap cluster a uniform lane count.
+ */
 export function layoutEvents(events: UnlaidEvent[]): LaidEvent[] {
-    const placed: { start: number; end: number; lane: number }[] = [];
-    const result: Omit<LaidEvent, 'lanes'>[] = [];
-    
-    for (const ev of events) {
-        let lane = 0;
-        while (
-            placed.some(
-                (p) =>
-                    p.lane === lane &&
-                    !(p.end <= ev.startMins || p.start >= ev.endMins),
-            )
-        ) {
-            lane++;
+    const sorted = [...events].sort(
+        (a, b) => a.startMins - b.startMins || b.endMins - a.endMins,
+    );
+    const result: LaidEvent[] = [];
+    let cluster: Omit<LaidEvent, 'lanes'>[] = [];
+    let laneEnds: number[] = [];
+    let clusterEnd = -Infinity;
+
+    const flush = () => {
+        const lanes = laneEnds.length;
+        for (const item of cluster) {
+            result.push({ ...item, lanes });
         }
-        placed.push({ start: ev.startMins, end: ev.endMins, lane });
-        result.push({ event: ev.event, startMins: ev.startMins, endMins: ev.endMins, lane });
+        cluster = [];
+        laneEnds = [];
+    };
+
+    for (const ev of sorted) {
+        if (cluster.length > 0 && ev.startMins >= clusterEnd) {
+            flush();
+        }
+        let lane = laneEnds.findIndex((end) => end <= ev.startMins);
+        if (lane === -1) {
+            lane = laneEnds.length;
+            laneEnds.push(ev.endMins);
+        } else {
+            laneEnds[lane] = ev.endMins;
+        }
+        cluster.push({ event: ev.event, startMins: ev.startMins, endMins: ev.endMins, lane });
+        if (ev.endMins > clusterEnd) clusterEnd = ev.endMins;
     }
-    
-    return result.map((r) => {
-        let maxLane = r.lane;
-        for (const p of placed) {
-            if (!(p.end <= r.startMins || p.start >= r.endMins)) {
-                if (p.lane > maxLane) maxLane = p.lane;
-            }
-        }
-        return Object.assign({}, r, { lanes: maxLane + 1 });
-    });
+
+    if (cluster.length > 0) flush();
+    return result;
 }

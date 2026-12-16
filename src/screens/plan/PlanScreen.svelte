@@ -15,14 +15,14 @@
     import DateGrid from './date-grid/DateGrid.svelte';
     import DayTimeline from './day-timeline/DayTimeline.svelte';
     import { stopwatchState } from '../do/stopwatch/engine.svelte';
-    import { createEventDragController } from './hooks/eventDrag.svelte';
     import {
+        createEventDragController,
         createTaskDragController,
         createTaskMarkerDragController,
-        type TaskScheduleSlot,
-    } from './hooks/taskDrag.svelte';
-    import { createReschedulePrompt } from './hooks/reschedule.svelte';
-    import type { DragState } from './day-timeline/types';
+    } from './drag/controllers.svelte';
+    import type { TaskScheduleSlot } from './drag/payloads';
+    import type { DragState } from './drag/pointer.svelte';
+    import { createReschedulePrompt } from './drag/reschedule.svelte';
     let dragState = $state<DragState | undefined>(undefined);
 
     const reschedulePrompt = createReschedulePrompt();
@@ -196,6 +196,16 @@
                                 {calendars}
                                 {dragState}
                                 selectedEventId={inspectorState?.type === 'event' ? inspectorState.id : undefined}
+                                onEventDragStart={startEventDrag}
+                                onEventResize={(instance, startTime, endTime) => {
+                                    reschedulePrompt.request(
+                                        instance,
+                                        startTime,
+                                        endTime,
+                                        false,
+                                        'Failed to resize event',
+                                    );
+                                }}
                                 {onEventClick}
                                 {onAddEvent}
                             />

@@ -34,7 +34,6 @@ impl FocusSnapshot {
         list: Option<String>,
         now: u64,
     ) -> Self {
-        let paused = state.paused_until.is_some_and(|until| until > now);
         let title = task
             .map(|task| task.title.clone())
             .or_else(|| state.label.clone());
@@ -49,7 +48,7 @@ impl FocusSnapshot {
             label: state.label.clone(),
             label_source: state.label_source,
             phase: state.phase,
-            active: state.phase == StopwatchPhase::Running && !paused,
+            active: state.is_actively_working(now),
             tags,
             list,
         }

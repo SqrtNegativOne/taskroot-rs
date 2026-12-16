@@ -130,14 +130,37 @@ fn cancelling_a_break_resumes_work_and_records_the_break_taken() {
 #[test]
 fn a_timed_pause_freezes_work_and_resumes_when_it_expires() {
     let mut state = state_running_since(0);
+    assert!(state.is_actively_working(minutes(1)));
+    assert!(!state.is_timed_pause(minutes(1)));
 
     let entries = state.toggle_pause(minutes(2), 10);
     assert_eq!(state.paused_until, Some(minutes(12)));
+    assert!(state.is_timed_pause(minutes(5)));
+    assert!(!state.is_actively_working(minutes(5)));
     assert_eq!(state.work_ms(minutes(5)), minutes(2));
     assert_eq!(entries.len(), 1);
 
+    // At the deadline, work becomes active again even before expire_pause mutates state.
+    assert!(!state.is_timed_pause(minutes(12)));
+    assert!(state.is_actively_working(minutes(12)));
+
     assert!(state.expire_pause(minutes(12)));
     assert_eq!(state.work_ms(minutes(13)), minutes(3));
+}
+
+#[test]
+fn only_unpaused_running_phase_is_actively_working() {
+    let paused = StopwatchState::default();
+    assert!(!paused.is_actively_working(0));
+
+    let mut running = state_running_since(0);
+    assert!(running.is_actively_working(minutes(1)));
+
+    running.toggle_break(minutes(10), 5).unwrap();
+    assert!(!running.is_actively_working(minutes(10)));
+
+    running.complete_break(minutes(12));
+    assert!(!running.is_actively_working(minutes(12)));
 }
 
 #[test]

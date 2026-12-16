@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import DayColumn from './DayColumn.svelte';
 import { EVENT_INSET_PX, PIXELS_PER_HOUR, PX_PER_MIN } from '../constants';
-import { targetFromElement } from '../../date-grid/dropTarget';
+import { targetFromElement } from '../../drag/pointer.svelte';
 import { makeInstance } from '../../../../test/factories';
 import type { LaidEvent } from '../types';
 

@@ -1,5 +1,7 @@
 //! Plan-screen queries: tasks, raw events and render-ready event instances.
 
+use std::time::Instant;
+
 use crate::error::AppError;
 use crate::features::calendar::{ops, query};
 use crate::features::calendar::{
@@ -23,10 +25,19 @@ pub async fn query_tasks(
     sort: Vec<AppTaskSort>,
     query: String,
 ) -> Result<Vec<AppTask>, AppError> {
+    let start = Instant::now();
     let state = store_state(&app)?;
-    Ok(state
+    let tasks = state
         .read(|store| query::query_tasks(&store.tasks(), &filters, &sort, &query))
-        .await)
+        .await;
+    let ms = start.elapsed().as_millis();
+    if ms >= 25 {
+        crate::perf::log(
+            "query",
+            &format!("query_tasks slow={ms}ms count={}", tasks.len()),
+        );
+    }
+    Ok(tasks)
 }
 
 /// Return raw events for the inspector (wire-shaped for the write path).
@@ -63,6 +74,7 @@ pub async fn query_event_instances(
     start_date: Option<String>,
     end_date: Option<String>,
 ) -> Result<Vec<crate::features::calendar::EventInstance>, AppError> {
+    let start = Instant::now();
     let state = store_state(&app)?;
     let instances = state
         .read(|store| {
@@ -70,6 +82,13 @@ pub async fn query_event_instances(
             project_event_instances(store, &filters, &sort, &query, range)
         })
         .await;
+    let ms = start.elapsed().as_millis();
+    if ms >= 25 {
+        crate::perf::log(
+            "query",
+            &format!("query_event_instances slow={ms}ms count={}", instances.len()),
+        );
+    }
 
     Ok(instances)
 }
