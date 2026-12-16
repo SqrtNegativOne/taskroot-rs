@@ -51,9 +51,21 @@ fn wall_clock_resolution_respects_timezone_dst_and_gaps() {
         "2026-10-19T05:30:00+00:00"
     );
     assert_eq!(
-        kolkata.to_utc(None).unwrap().to_rfc3339(),
+        kolkata.to_utc(Some("UTC")).unwrap().to_rfc3339(),
         "2026-10-19T11:00:00+00:00"
     );
+
+    // Floating wall clock (timezone = None) resolves in the host's local zone.
+    let floating_naive = NaiveDate::from_ymd_opt(2026, 10, 19)
+        .unwrap()
+        .and_hms_opt(11, 0, 0)
+        .unwrap();
+    let expected_local = Local
+        .from_local_datetime(&floating_naive)
+        .earliest()
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(kolkata.to_utc(None).unwrap(), expected_local);
 
     // Europe/London switches to BST on 2026-03-29: 09:00 local moves from 09:00Z to 08:00Z.
     let before: CalendarDateTime = "2026-03-23T09:00:00".parse().unwrap();
@@ -86,11 +98,17 @@ fn utc_projects_into_target_zone_wall_clock() {
             .unwrap()
     );
     assert_eq!(
-        instant.to_wall_clock(None).unwrap(),
+        instant.to_wall_clock(Some("UTC")).unwrap(),
         NaiveDate::from_ymd_opt(2026, 10, 26)
             .unwrap()
             .and_hms_opt(8, 30, 0)
             .unwrap()
+    );
+
+    let utc_dt = Utc.with_ymd_and_hms(2026, 10, 26, 8, 30, 0).unwrap();
+    assert_eq!(
+        instant.to_wall_clock(None).unwrap(),
+        utc_dt.with_timezone(&Local).naive_local()
     );
 }
 

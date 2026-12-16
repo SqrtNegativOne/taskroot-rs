@@ -1,4 +1,4 @@
-use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use rrule::RRuleSet;
 use std::str::FromStr;
 
@@ -111,22 +111,24 @@ pub fn get_occurrences(
     range_start: &DateTime<Utc>,
     range_end: &DateTime<Utc>,
 ) -> Result<Vec<DateTime<Utc>>, AppError> {
-    let tz = resolve_tz(timezone);
-    let named = timezone.is_some_and(|_| tz != rrule::Tz::UTC);
+    let zone_mode = recurrence_zone(timezone);
     let mut full_rrule = rrule_str.to_string();
     if !full_rrule.contains("DTSTART") {
-        let anchor = if named {
-            format!(
+        let anchor = match zone_mode {
+            RecurrenceZone::Named(tz) => format!(
                 "DTSTART;TZID={}:{}",
                 tz.name(),
                 dt_start.with_timezone(&tz).format(ICAL_DATE_TIME)
-            )
-        } else {
-            format!("DTSTART:{}", dt_start.format(ICAL_UTC))
+            ),
+            RecurrenceZone::Utc => format!("DTSTART:{}", dt_start.format(ICAL_UTC)),
+            RecurrenceZone::Floating => format!(
+                "DTSTART:{}",
+                dt_start.with_timezone(&Local).format(ICAL_DATE_TIME)
+            ),
         };
         full_rrule = format!("{anchor}\n{full_rrule}");
     }
-    for exdate in timed_exdates(exdates, tz, named, timezone) {
+    for exdate in timed_exdates(exdates, zone_mode, timezone) {
         full_rrule.push('\n');
         full_rrule.push_str(&exdate);
     }
@@ -197,25 +199,39 @@ pub fn get_all_day_occurrences(
         .collect())
 }
 
+#[derive(Clone, Copy)]
+enum RecurrenceZone {
+    Named(rrule::Tz),
+    Utc,
+    Floating,
+}
+
+fn recurrence_zone(timezone: Option<&str>) -> RecurrenceZone {
+    match parse_timezone(timezone) {
+        Some(chrono_tz::Tz::UTC) => RecurrenceZone::Utc,
+        Some(tz) => RecurrenceZone::Named(rrule::Tz::from(tz)),
+        None => RecurrenceZone::Floating,
+    }
+}
+
 /// Rebuild `EXDATE` lines for a timed recurrence from the canonical slice.
 fn timed_exdates(
     exdates: &[CalendarDateTime],
-    tz: rrule::Tz,
-    named: bool,
+    zone_mode: RecurrenceZone,
     timezone: Option<&str>,
 ) -> Vec<String> {
     exdates
         .iter()
         .map(|value| {
             let datetime = value.to_naive_datetime(timezone);
-            if named {
-                format!(
+            match zone_mode {
+                RecurrenceZone::Named(tz) => format!(
                     "EXDATE;TZID={}:{}",
                     tz.name(),
                     datetime.format(ICAL_DATE_TIME)
-                )
-            } else {
-                format!("EXDATE:{}", datetime.format(ICAL_UTC))
+                ),
+                RecurrenceZone::Utc => format!("EXDATE:{}", datetime.format(ICAL_UTC)),
+                RecurrenceZone::Floating => format!("EXDATE:{}", datetime.format(ICAL_DATE_TIME)),
             }
         })
         .collect()
@@ -232,10 +248,6 @@ fn all_day_exdates(exdates: &[CalendarDateTime], tz_name: &str) -> Vec<String> {
             )
         })
         .collect()
-}
-
-fn resolve_tz(timezone: Option<&str>) -> rrule::Tz {
-    parse_timezone(timezone).map_or(rrule::Tz::UTC, rrule::Tz::from)
 }
 
 fn midnight_in(tz: rrule::Tz, date: NaiveDate) -> Result<DateTime<rrule::Tz>, AppError> {
@@ -567,6 +579,52 @@ mod tests {
 
         let days: Vec<String> = occ.iter().map(|dt| dt.format("%Y-%m-%d").to_string()).collect();
         assert_eq!(days, vec!["2026-03-22"]);
+    }
+
+    #[test]
+    fn floating_timed_recurrence_exdates_and_truncation_use_local_wall_clock() {
+        use chrono::Local;
+
+        let dt_start = "2026-10-19T10:00:00"
+            .parse::<CalendarDateTime>()
+            .unwrap()
+            .to_utc(None)
+            .unwrap();
+        let rrule = truncate_before(
+            "RRULE:FREQ=DAILY",
+            "2026-10-22T10:00:00".parse().unwrap(),
+            None,
+        )
+        .unwrap();
+        let range_start = "2026-10-19T00:00:00"
+            .parse::<CalendarDateTime>()
+            .unwrap()
+            .to_utc(None)
+            .unwrap();
+        let range_end = "2026-10-25T23:59:59"
+            .parse::<CalendarDateTime>()
+            .unwrap()
+            .to_utc(None)
+            .unwrap();
+
+        let occ = get_occurrences(
+            &rrule,
+            &dt_start,
+            None,
+            &["2026-10-20T10:00:00".parse().unwrap()],
+            &range_start,
+            &range_end,
+        )
+        .unwrap();
+
+        let local_stamps: Vec<String> = occ
+            .iter()
+            .map(|dt| dt.with_timezone(&Local).format("%Y-%m-%dT%H:%M:%S").to_string())
+            .collect();
+        assert_eq!(
+            local_stamps,
+            vec!["2026-10-19T10:00:00", "2026-10-21T10:00:00"]
+        );
     }
 
     #[test]

@@ -3,6 +3,7 @@ import {
     addDays,
     dayDiff,
     formatHhMm,
+    localWallClockToZone,
     minutesSinceMidnight,
     MS_PER_MINUTE,
     parseLocalYmd,
@@ -140,7 +141,8 @@ export function movedTaskDateValue(
     const start = new Date(timing.start);
     if (Number.isNaN(start.getTime())) return undefined;
     if (ymd(start) === targetDate) return undefined;
-    return `${targetDate}T${formatHhMm(minutesSinceMidnight(start))}:00`;
+    const localIso = `${targetDate}T${formatHhMm(minutesSinceMidnight(start))}:00`;
+    return localWallClockToZone(localIso, timing.timezone);
 }
 
 function scheduleSlotFor(

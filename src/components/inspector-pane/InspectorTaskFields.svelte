@@ -8,7 +8,8 @@
         TaskPriority,
     } from '../../lib/domain';
     import { calendarsForComponent, DEFAULT_TASK_PRIORITY } from '../../lib/domain';
-    import { formatTimestamp, formatTrackedDuration, localTimezoneIfUtc } from './format';
+    import { localTimeZone, localWallClockToZone } from '../../lib/time';
+    import { formatTimestamp, formatTrackedDuration } from './format';
     import NumberInput from '../inputs/NumberInput.svelte';
     import SegmentedControl from '../inputs/SegmentedControl.svelte';
     import SelectInput from '../inputs/SelectInput.svelte';
@@ -92,12 +93,16 @@
     }
 
     function handleDateTimeChange(field: 'start' | 'due', value: string | null): void {
-        const tz = value?.includes('T')
-            ? localTimezoneIfUtc([field === 'start' ? task.start : task.due], task.timezone)
+        const isTimed = Boolean(value?.includes('T'));
+        const hadTimed = Boolean(task.start?.includes('T') || task.due?.includes('T'));
+        const promotedTz = isTimed && !hadTimed && !task.timezone
+            ? localTimeZone()
             : undefined;
+        const targetTz = isTimed ? (promotedTz ?? task.timezone) : undefined;
+        const encoded = value ? localWallClockToZone(value, targetTz) : null;
         updateTask(task.id, [
-            field === 'start' ? { field: 'start', value } : { field: 'due', value },
-            ...(tz ? [{ field: 'timezone' as const, value: tz }] : []),
+            field === 'start' ? { field: 'start', value: encoded } : { field: 'due', value: encoded },
+            ...(promotedTz ? [{ field: 'timezone' as const, value: promotedTz }] : []),
         ]);
     }
 

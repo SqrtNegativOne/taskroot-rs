@@ -259,6 +259,7 @@ async fn rescheduling_one_occurrence_writes_an_exception_and_leaves_the_series()
             is_all_day: false,
             scope: EventScope::This,
             occurrence_start: Some("2026-10-26T11:00:00".parse().unwrap()),
+            timezone: None,
         },
     )
     .await
@@ -309,6 +310,7 @@ async fn rescheduling_the_series_moves_the_master() {
             is_all_day: false,
             scope: EventScope::All,
             occurrence_start: None,
+            timezone: None,
         },
     )
     .await
@@ -354,12 +356,178 @@ async fn moving_a_series_from_one_occurrence_is_refused() {
             is_all_day: false,
             scope: EventScope::Following,
             occurrence_start: Some("2026-10-26T11:00:00".parse().unwrap()),
+            timezone: None,
         },
     )
     .await
     .expect_err("rescheduling from an occurrence would shift every earlier one");
 
     assert_eq!(error.code(), "invalid-input");
+}
+
+#[tokio::test]
+async fn rescheduling_an_all_day_event_to_timed_stamps_the_timezone() {
+    use super::ops;
+
+    let (_server, client) = editing_server().await;
+    let state = StoreState::new(store_with_series(all_day()));
+    let id = state
+        .read(|store| store.events()[0].id.to_string())
+        .await;
+
+    ops::reschedule_event(
+        &state,
+        &client,
+        ops::Reschedule {
+            id: id.clone(),
+            start_time: "2026-12-08T04:30:00Z".parse().unwrap(),
+            end_time: "2026-12-08T07:30:00Z".parse().unwrap(),
+            is_all_day: false,
+            scope: EventScope::All,
+            occurrence_start: None,
+            timezone: Some("Asia/Kolkata".to_string()),
+        },
+    )
+    .await
+    .unwrap();
+
+    let (raw, event) = state
+        .read(|store| {
+            (
+                store.resource_for_event(&id).unwrap().raw.clone(),
+                store.event(&id).unwrap().clone(),
+            )
+        })
+        .await;
+    assert!(
+        raw.contains("DTSTART;TZID=Asia/Kolkata:20261208T100000"),
+        "expected zoned local wall clock, got: {raw}"
+    );
+    assert!(
+        raw.contains("DTEND;TZID=Asia/Kolkata:20261208T130000"),
+        "expected zoned local wall clock, got: {raw}"
+    );
+    assert_eq!(event.timezone.as_deref(), Some("Asia/Kolkata"));
+    assert_eq!(event.start_time.to_string(), "2026-12-08T10:00:00");
+    assert_eq!(event.end_time.to_string(), "2026-12-08T13:00:00");
+}
+
+#[tokio::test]
+async fn rescheduling_a_floating_timed_event_keeps_it_floating_in_local_time() {
+    use super::ops;
+    use crate::features::calendar::CalendarDateTime;
+    use chrono::{Local, TimeZone};
+
+    let raw_floating = concat!(
+        "BEGIN:VCALENDAR\r\n",
+        "VERSION:2.0\r\n",
+        "BEGIN:VEVENT\r\n",
+        "UID:floating\r\n",
+        "DTSTART:20261208T090000\r\n",
+        "DTEND:20261208T100000\r\n",
+        "SUMMARY:Floating\r\n",
+        "DTSTAMP:20261201T000000Z\r\n",
+        "END:VEVENT\r\n",
+        "END:VCALENDAR\r\n",
+    );
+    let (_server, client) = editing_server().await;
+    let state = StoreState::new(store_with_series(raw_floating));
+
+    let new_start_utc = Local
+        .with_ymd_and_hms(2026, 12, 8, 10, 0, 0)
+        .earliest()
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let new_end_utc = Local
+        .with_ymd_and_hms(2026, 12, 8, 13, 0, 0)
+        .earliest()
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+
+    ops::reschedule_event(
+        &state,
+        &client,
+        ops::Reschedule {
+            id: "floating".to_string(),
+            start_time: CalendarDateTime::Utc(new_start_utc),
+            end_time: CalendarDateTime::Utc(new_end_utc),
+            is_all_day: false,
+            scope: EventScope::All,
+            occurrence_start: None,
+            timezone: Some("Asia/Kolkata".to_string()),
+        },
+    )
+    .await
+    .unwrap();
+
+    let (raw, event) = state
+        .read(|store| {
+            (
+                store.resource_for_event("floating").unwrap().raw.clone(),
+                store.event("floating").unwrap().clone(),
+            )
+        })
+        .await;
+    assert!(
+        raw.contains("DTSTART:20261208T100000\r\n"),
+        "expected floating local wall clock, got: {raw}"
+    );
+    assert!(
+        raw.contains("DTEND:20261208T130000\r\n"),
+        "expected floating local wall clock, got: {raw}"
+    );
+    assert!(!raw.contains("TZID="));
+    assert_eq!(event.timezone, None);
+    assert_eq!(event.start_time.to_string(), "2026-12-08T10:00:00");
+    assert_eq!(event.end_time.to_string(), "2026-12-08T13:00:00");
+}
+
+#[tokio::test]
+async fn rescheduling_a_utc_event_preserves_utc_z_format() {
+    use super::ops;
+
+    let raw_utc = concat!(
+        "BEGIN:VCALENDAR\r\n",
+        "VERSION:2.0\r\n",
+        "BEGIN:VEVENT\r\n",
+        "UID:utc-evt\r\n",
+        "DTSTART:20261208T043000Z\r\n",
+        "DTEND:20261208T053000Z\r\n",
+        "SUMMARY:UTC meeting\r\n",
+        "DTSTAMP:20261201T000000Z\r\n",
+        "END:VEVENT\r\n",
+        "END:VCALENDAR\r\n",
+    );
+    let (_server, client) = editing_server().await;
+    let state = StoreState::new(store_with_series(raw_utc));
+
+    ops::reschedule_event(
+        &state,
+        &client,
+        ops::Reschedule {
+            id: "utc-evt".to_string(),
+            start_time: "2026-12-08T06:00:00Z".parse().unwrap(),
+            end_time: "2026-12-08T07:00:00Z".parse().unwrap(),
+            is_all_day: false,
+            scope: EventScope::All,
+            occurrence_start: None,
+            timezone: Some("Asia/Kolkata".to_string()),
+        },
+    )
+    .await
+    .unwrap();
+
+    let (raw, event) = state
+        .read(|store| {
+            (
+                store.resource_for_event("utc-evt").unwrap().raw.clone(),
+                store.event("utc-evt").unwrap().clone(),
+            )
+        })
+        .await;
+    assert!(raw.contains("DTSTART:20261208T060000Z\r\n"), "{raw}");
+    assert!(raw.contains("DTEND:20261208T070000Z\r\n"), "{raw}");
+    assert_eq!(event.timezone.as_deref(), Some("UTC"));
 }
 
 #[tokio::test]

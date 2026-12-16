@@ -29,7 +29,7 @@ The CalDAV-backed task and event domain. Base feature: imports no other feature,
 
 - `domain/event_timing.rs` and `domain/task_timing.rs` normalize stored date
   strings for rendering: all-day stays floating; timed resolves in the item's
-  zone (UTC fallback).
+  zone (or the host's local timezone when floating).
 - `event_query.rs` filters and sorts raw rows, then expands only matching rows
   while keeping all masters/exceptions for cancellation suppression and rule
   inheritance.

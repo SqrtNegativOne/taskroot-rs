@@ -106,4 +106,63 @@ describe('event colour field', () => {
             { field: 'isAllDay', value: true },
         ]);
     });
+
+    it('stamps the local timezone when toggling an all-day event to timed', async () => {
+        const event = makeEvent({
+            id: 'ev-allday',
+            startTime: '2026-12-08',
+            endTime: '2026-12-09',
+            isAllDay: true,
+        });
+        const updateEvent = renderEventFields(event);
+
+        await fireEvent.click(await screen.findByRole('button', { name: 'When' }));
+        await fireEvent.click(await screen.findByRole('switch', { name: 'All day event' }));
+        expect(updateEvent).toHaveBeenLastCalledWith('ev-allday', [
+            { field: 'startTime', value: '2026-12-08T09:00:00' },
+            { field: 'endTime', value: '2026-12-08T10:00:00' },
+            { field: 'isAllDay', value: false },
+            { field: 'timezone', value: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        ]);
+    });
+
+    it('displays a UTC event in local time and converts inspector edits back into UTC', async () => {
+        const startUtc = new Date('2026-12-08T04:30:00Z');
+        const endUtc = new Date('2026-12-08T07:30:00Z');
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const localStart = `${pad(startUtc.getHours())}:${pad(startUtc.getMinutes())}`;
+        const localEnd = `${pad(endUtc.getHours())}:${pad(endUtc.getMinutes())}`;
+        const event = makeEvent({
+            id: 'ev-utc',
+            startTime: '2026-12-08T04:30:00',
+            endTime: '2026-12-08T07:30:00',
+            isAllDay: false,
+            timezone: 'UTC',
+        });
+        const updateEvent = renderEventFields(event);
+
+        const trigger = await screen.findByRole('button', { name: 'When' });
+        expect(trigger.textContent).toContain(localStart);
+        expect(trigger.textContent).toContain(localEnd);
+
+        await fireEvent.click(trigger);
+        const newEndHour = (endUtc.getHours() + 1) % 24;
+        const editedLocalEnd = `${pad(newEndHour)}:${pad(endUtc.getMinutes())}`;
+        await fireEvent.change(screen.getByLabelText('End time'), { target: { value: editedLocalEnd } });
+
+        const expectedEndDate = new Date(
+            startUtc.getFullYear(),
+            startUtc.getMonth(),
+            startUtc.getDate(),
+            newEndHour,
+            endUtc.getMinutes(),
+            0,
+        );
+        if (expectedEndDate <= startUtc) expectedEndDate.setDate(expectedEndDate.getDate() + 1);
+        expect(updateEvent).toHaveBeenLastCalledWith('ev-utc', [
+            { field: 'startTime', value: '2026-12-08T04:30:00' },
+            { field: 'endTime', value: expectedEndDate.toISOString().slice(0, 19) },
+            { field: 'isAllDay', value: false },
+        ]);
+    });
 });

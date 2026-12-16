@@ -9,8 +9,8 @@
     } from '../../lib/domain';
     import { calendarsForComponent, isCalendarReadOnly } from '../../lib/domain';
     import { resolveEventColor } from '../../lib/eventColor';
-    import type { EventDateFields } from './eventDates';
-    import { localTimezoneIfUtc } from './format';
+    import { localTimeZone, localWallClockToZone } from '../../lib/time';
+    import { eventIsAllDay, type EventDateFields } from './eventDates';
     import NumberInput from '../inputs/NumberInput.svelte';
     import SelectInput from '../inputs/SelectInput.svelte';
     import TagsInput from '../inputs/TagsInput.svelte';
@@ -78,14 +78,15 @@
     }
 
     function applyDates(fields: EventDateFields): void {
-        const tz = !fields.isAllDay
-            ? localTimezoneIfUtc([event.startTime, event.endTime], event.timezone)
+        const promotedTz = !fields.isAllDay && eventIsAllDay(event) && !event.timezone
+            ? localTimeZone()
             : undefined;
+        const targetTz = fields.isAllDay ? undefined : (promotedTz ?? event.timezone);
         updateEvent(event.id, [
-            { field: 'startTime', value: fields.startTime },
-            { field: 'endTime', value: fields.endTime },
+            { field: 'startTime', value: localWallClockToZone(fields.startTime, targetTz) },
+            { field: 'endTime', value: localWallClockToZone(fields.endTime, targetTz) },
             { field: 'isAllDay', value: fields.isAllDay ?? null },
-            ...(tz ? [{ field: 'timezone' as const, value: tz }] : []),
+            ...(promotedTz ? [{ field: 'timezone' as const, value: promotedTz }] : []),
         ]);
     }
 

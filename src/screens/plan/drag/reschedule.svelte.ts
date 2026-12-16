@@ -1,6 +1,7 @@
 import type { EventInstance, EventScope } from '../../../lib/domain';
 import { commands } from '../../../lib/safeInvoke.svelte';
 import { store } from '../../../lib/store.svelte';
+import { localTimeZone } from '../../../lib/time';
 
 type PendingReschedule = {
     instance: EventInstance;
@@ -35,6 +36,7 @@ export function createReschedulePrompt() {
                 isAllDay,
                 scope,
                 instance.occurrenceStart ?? null,
+                isAllDay ? null : localTimeZone(),
             ),
         );
     }

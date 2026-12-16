@@ -73,6 +73,7 @@ pub async fn delete_event(
 /// `following` move is requested (unsupported).
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn reschedule_event(
     app: tauri::AppHandle,
     id: String,
@@ -81,6 +82,7 @@ pub async fn reschedule_event(
     is_all_day: bool,
     scope: EventScope,
     occurrence_start: Option<CalendarDateTime>,
+    timezone: Option<String>,
 ) -> Result<(), AppError> {
     let client = client_for(&app).await?;
     let state = store_state(&app)?;
@@ -94,6 +96,7 @@ pub async fn reschedule_event(
             is_all_day,
             scope,
             occurrence_start,
+            timezone,
         },
     )
     .await?;

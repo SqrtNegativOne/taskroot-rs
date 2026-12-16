@@ -53,10 +53,13 @@ impl EventTiming {
             .to_utc(event.timezone.as_deref())
             .filter(|end| *end > start)
             .unwrap_or(start);
+        let timezone = event.timezone.clone().or_else(|| {
+            matches!(event.start_time, CalendarDateTime::Utc(_)).then(|| "UTC".to_string())
+        });
         Some(Self::Timed {
             start,
             end,
-            timezone: event.timezone.clone(),
+            timezone,
         })
     }
 }
@@ -220,12 +223,37 @@ mod tests {
     }
 
     #[test]
-    fn naive_wall_clock_falls_back_to_utc_without_a_timezone() {
+    fn floating_wall_clock_resolves_in_local_timezone_without_a_timezone() {
+        use chrono::{Local, TimeZone};
+
         let timing =
             EventTiming::from_event(&event("2026-10-19T11:00:00", "2026-10-19T12:00:00")).unwrap();
+        let expected = Local
+            .with_ymd_and_hms(2026, 10, 19, 11, 0, 0)
+            .earliest()
+            .unwrap()
+            .with_timezone(&Utc);
         match timing {
-            EventTiming::Timed { start, .. } => {
+            EventTiming::Timed {
+                start, timezone, ..
+            } => {
+                assert_eq!(start, expected);
+                assert_eq!(timezone, None);
+            }
+            EventTiming::AllDay { .. } => panic!("expected timed timing"),
+        }
+    }
+
+    #[test]
+    fn utc_timezone_resolves_wall_clock_in_utc() {
+        let mut row = event("2026-10-19T11:00:00", "2026-10-19T12:00:00");
+        row.timezone = Some("UTC".into());
+        match EventTiming::from_event(&row).unwrap() {
+            EventTiming::Timed {
+                start, timezone, ..
+            } => {
                 assert_eq!(start.to_rfc3339(), "2026-10-19T11:00:00+00:00");
+                assert_eq!(timezone.as_deref(), Some("UTC"));
             }
             EventTiming::AllDay { .. } => panic!("expected timed timing"),
         }

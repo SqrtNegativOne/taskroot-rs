@@ -39,7 +39,7 @@ impl TaskDateTiming {
     /// Normalize a task's typed `start`/`due` value.
     ///
     /// Date-only values stay floating; timed wall clocks are resolved in the
-    /// task's zone (falling back to UTC), matching the event projection.
+    /// task's zone (or host local time when floating), matching event projection.
     #[must_use]
     pub fn from_calendar_date(value: CalendarDateTime, timezone: Option<&str>) -> Self {
         match value {
@@ -98,6 +98,26 @@ mod tests {
             TaskDateTiming::Timed { start, timezone } => {
                 assert_eq!(start.to_rfc3339(), "2026-10-19T05:30:00+00:00");
                 assert_eq!(timezone.as_deref(), Some("Asia/Kolkata"));
+            }
+            other @ TaskDateTiming::AllDay { .. } => {
+                panic!("expected timed timing, got {other:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn floating_wall_clock_task_resolves_in_local_timezone() {
+        use chrono::{Local, TimeZone};
+
+        let expected = Local
+            .with_ymd_and_hms(2026, 10, 19, 11, 0, 0)
+            .earliest()
+            .unwrap()
+            .with_timezone(&Utc);
+        match TaskDateTiming::from_calendar_date("2026-10-19T11:00:00".parse().unwrap(), None) {
+            TaskDateTiming::Timed { start, timezone } => {
+                assert_eq!(start, expected);
+                assert_eq!(timezone, None);
             }
             other @ TaskDateTiming::AllDay { .. } => {
                 panic!("expected timed timing, got {other:?}")

@@ -145,6 +145,12 @@ describe('movedTaskDateValue & taskMarkerDropFor', () => {
 
         expect(movedTaskDateValue(timing, '2026-09-11')).toBe('2026-09-11T09:45:00');
         expect(movedTaskDateValue(timing, '2026-09-07')).toBeUndefined();
+
+        const utcTiming = { kind: 'timed' as const, start: local.toISOString(), timezone: 'UTC' };
+        const movedTarget = new Date(2026, 8, 11, 9, 45);
+        expect(movedTaskDateValue(utcTiming, '2026-09-11')).toBe(
+            movedTarget.toISOString().slice(0, 19),
+        );
     });
 
     it('routes grid drops to the marker field and timeline drops to scheduling', () => {

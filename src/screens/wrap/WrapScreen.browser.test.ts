@@ -303,10 +303,12 @@ describe('WrapScreen & navigation visibility', () => {
                 id: 'backlog-due',
                 title: 'Later deadline',
                 status: 'todo',
-                due: '2026-11-29T23:30:00Z',
-                timezone: 'Asia/Kolkata',
+                due: '2026-11-29T23:30:00',
+                timezone: 'UTC',
             },
         ];
+        const expectedDueInstant = new Date('2026-11-29T23:30:00Z');
+        const expectedDueDate = `${expectedDueInstant.getFullYear()}-${String(expectedDueInstant.getMonth() + 1).padStart(2, '0')}-${String(expectedDueInstant.getDate()).padStart(2, '0')}`;
         tauri.stubCommandValue('query_tasks', tasks);
         tauri.stubCommandValue('query_task_dates', [
             makeTaskDateInstance({
@@ -328,7 +330,7 @@ describe('WrapScreen & navigation visibility', () => {
             );
             expect(screen.getByText('Morning review')).toBeTruthy();
         });
-        expect(screen.getByText('due 2026-11-30')).toBeTruthy();
+        expect(screen.getByText(`due ${expectedDueDate}`)).toBeTruthy();
 
         await fireEvent.click(screen.getByRole('button', { name: 'Unplan' }));
         await waitFor(() => {

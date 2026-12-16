@@ -171,7 +171,7 @@ fn expand_recurring(
             let Ok(occurrences) = get_occurrences(
                 rrule,
                 &start,
-                event.timezone.as_deref(),
+                timezone.as_deref(),
                 event.exdates.as_deref().unwrap_or_default(),
                 &search_start,
                 &range.end_instant,

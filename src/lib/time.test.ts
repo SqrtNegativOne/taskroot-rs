@@ -3,6 +3,7 @@ import {
     formatHhMm,
     formatLocalDateTime,
     isoWeeksInYear,
+    localWallClockToZone,
     minutesSinceMidnight,
     parseLocalYmd,
     startOfWeek,
@@ -63,30 +64,39 @@ describe('formatLocalDateTime and toWallClockParts', () => {
         expect(formatLocalDateTime(new Date(2026, 10, 5, 0, 0, 0))).toBe('2026-11-05T00:00:00');
     });
 
-    it('keeps date-only and naive wall-clock timestamps literal regardless of timezone', () => {
+    it('keeps date-only and floating timestamps literal without a timezone', () => {
         expect(toWallClockParts('2026-11-05')).toEqual({ date: '2026-11-05', time: '' });
-        expect(toWallClockParts('2026-11-05T09:30:00', 'America/New_York')).toEqual({
+        expect(toWallClockParts('2026-11-05', 'Asia/Kolkata')).toEqual({ date: '2026-11-05', time: '' });
+        expect(toWallClockParts('2026-11-05T09:30:00')).toEqual({ date: '2026-11-05', time: '09:30' });
+        expect(toWallClockParts('2026-11-05T09:30:00', null)).toEqual({
             date: '2026-11-05',
             time: '09:30',
         });
     });
 
-    it('converts UTC and offset instants into the named IANA timezone across midnight boundaries', () => {
-        expect(toWallClockParts('2026-11-05T23:30:00Z', 'Asia/Kolkata')).toEqual({
+    it('converts naive zoned and UTC timestamps into the display timezone across midnight and DST', () => {
+        // UTC naive (the shape Rust reads from DTSTART:...Z + timezone: "UTC").
+        expect(toWallClockParts('2026-12-08T04:30:00', 'UTC', 'Asia/Kolkata')).toEqual({
+            date: '2026-12-08',
+            time: '10:00',
+        });
+        expect(toWallClockParts('2026-11-05T23:30:00', 'UTC', 'Asia/Kolkata')).toEqual({
             date: '2026-11-06',
             time: '05:00',
         });
-        expect(toWallClockParts('2026-11-05T01:30:00Z', 'America/Chicago')).toEqual({
-            date: '2026-11-04',
-            time: '19:30',
-        });
-        expect(toWallClockParts('2026-11-05T14:30:00+02:00', 'America/New_York')).toEqual({
+        // Foreign IANA zone (EST = UTC-5 in November -> IST = UTC+5:30 is +10:30 ahead).
+        expect(toWallClockParts('2026-11-05T09:30:00', 'America/New_York', 'Asia/Kolkata')).toEqual({
             date: '2026-11-05',
-            time: '07:30',
+            time: '20:00',
+        });
+        // DST transition in Europe/London (BST = UTC+1 on 2026-03-30).
+        expect(toWallClockParts('2026-03-30T09:00:00', 'Europe/London', 'UTC')).toEqual({
+            date: '2026-03-30',
+            time: '08:00',
         });
     });
 
-    it('converts UTC instants to host local wall clock when timezone is omitted or UTC', () => {
+    it('converts explicit UTC/offset instants and naive UTC into host local time by default', () => {
         const instant = new Date('2026-11-05T14:30:00Z');
         const expected = {
             date: ymd(instant),
@@ -95,5 +105,29 @@ describe('formatLocalDateTime and toWallClockParts', () => {
 
         expect(toWallClockParts('2026-11-05T14:30:00Z')).toEqual(expected);
         expect(toWallClockParts('2026-11-05T14:30:00Z', 'UTC')).toEqual(expected);
+        expect(toWallClockParts('2026-11-05T14:30:00', 'UTC')).toEqual(expected);
+        expect(toWallClockParts('2026-11-05T23:30:00Z', 'UTC', 'Asia/Kolkata')).toEqual({
+            date: '2026-11-06',
+            time: '05:00',
+        });
+        expect(toWallClockParts('2026-11-05T14:30:00+02:00', null, 'America/New_York')).toEqual({
+            date: '2026-11-05',
+            time: '07:30',
+        });
+    });
+
+    it('converts local wall-clock edits back into target timezone while leaving floating/date-only unchanged', () => {
+        expect(localWallClockToZone('2026-11-05', 'UTC')).toBe('2026-11-05');
+        expect(localWallClockToZone('2026-11-05T09:30:00', null)).toBe('2026-11-05T09:30:00');
+
+        const local = new Date(2026, 11, 8, 10, 0, 0);
+        const expectedUtc = local.toISOString().slice(0, 19);
+        expect(localWallClockToZone('2026-12-08T10:00:00', 'UTC')).toBe(expectedUtc);
+
+        // Round-trip: UTC -> host local via toWallClockParts -> back to UTC via localWallClockToZone.
+        const displayed = toWallClockParts('2026-12-08T04:30:00', 'UTC')!;
+        expect(localWallClockToZone(`${displayed.date}T${displayed.time}:00`, 'UTC')).toBe(
+            '2026-12-08T04:30:00',
+        );
     });
 });

@@ -185,14 +185,19 @@ describe('TagsScreen tag renaming', () => {
         expect((screen.getByRole('textbox', { name: 'Tag name' }) as HTMLInputElement).value).toBe('office');
     });
 
-    it('renders wall-clock dates and times for UTC timestamps instead of slicing raw UTC strings', async () => {
+    it('renders local wall-clock dates and times for UTC timestamps instead of raw UTC digits', async () => {
+        const instant = new Date('2026-09-07T23:30:00Z');
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const expectedDate = `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}`;
+        const expectedTime = `${pad(instant.getHours())}:${pad(instant.getMinutes())}`;
+
         tauri.stubCommandValue('query_tasks', [
             {
                 id: 'utc-task',
                 title: 'Timezone task',
                 status: 'todo',
-                due: '2026-09-07T23:30:00Z',
-                timezone: 'Asia/Kolkata',
+                due: '2026-09-07T23:30:00',
+                timezone: 'UTC',
                 tags: [{ id: 'tz', name: 'tz' }],
             },
         ]);
@@ -200,17 +205,17 @@ describe('TagsScreen tag renaming', () => {
             {
                 id: 'utc-event',
                 title: 'Timezone event',
-                startTime: '2026-09-07T23:30:00Z',
-                endTime: '2026-09-08T00:30:00Z',
+                startTime: '2026-09-07T23:30:00',
+                endTime: '2026-09-08T00:30:00',
                 isAllDay: false,
-                timezone: 'Asia/Kolkata',
+                timezone: 'UTC',
                 tags: [{ id: 'tz', name: 'tz' }],
             },
         ]);
 
         render(TagsScreen);
 
-        expect(await screen.findByText('2026-09-08 05:00')).toBeTruthy();
-        expect(screen.getByText('todo · due 2026-09-08')).toBeTruthy();
+        expect(await screen.findByText(`${expectedDate} ${expectedTime}`)).toBeTruthy();
+        expect(screen.getByText(`todo · due ${expectedDate}`)).toBeTruthy();
     });
 });

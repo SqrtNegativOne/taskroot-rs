@@ -64,7 +64,7 @@ export const commands = {
 	 *  Returns an error when the event is missing, the `CalDAV` write fails, or a
 	 *  `following` move is requested (unsupported).
 	 */
-	rescheduleEvent: (id: string, startTime: CalendarDateTime, endTime: CalendarDateTime, isAllDay: boolean, scope: EventScope, occurrenceStart: CalendarDateTime | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("reschedule_event", { id, startTime, endTime, isAllDay, scope, occurrenceStart }, options),
+	rescheduleEvent: (id: string, startTime: CalendarDateTime, endTime: CalendarDateTime, isAllDay: boolean, scope: EventScope, occurrenceStart: CalendarDateTime | null, timezone: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("reschedule_event", { id, startTime, endTime, isAllDay, scope, occurrenceStart, timezone }, options),
 	/**
 	 *  Convert an event (or one recurring occurrence) into a task as a single
 	 *  serialized, atomically undoable action.

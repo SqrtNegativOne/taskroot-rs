@@ -286,6 +286,7 @@ async fn reschedule_all_from_exception_row_updates_master_instead_of_exception()
             is_all_day: false,
             scope: EventScope::Following,
             occurrence_start: Some("2026-10-26T11:00:00".parse().unwrap()),
+            timezone: None,
         },
     )
     .await
@@ -303,6 +304,7 @@ async fn reschedule_all_from_exception_row_updates_master_instead_of_exception()
             is_all_day: false,
             scope: EventScope::All,
             occurrence_start: Some("2026-10-26T11:00:00".parse().unwrap()),
+            timezone: None,
         },
     )
     .await

@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat, TimeZone, Utc};
 use chrono_tz::Tz as ChronoTz;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -27,7 +27,7 @@ const SPACE_DATE_TIME: &str = "%Y-%m-%d %H:%M:%S";
 /// Serializes transparently as its canonical ISO-8601 string:
 /// - [`Self::Date`][] — `YYYY-MM-DD` (floating calendar date)
 /// - [`Self::WallClock`][] — `YYYY-MM-DDTHH:MM:SS` (local wall clock in the owning
-///   item's `timezone`, falling back to UTC when absent)
+///   item's `timezone`, or the host's local timezone when floating)
 /// - [`Self::Utc`][] — `YYYY-MM-DDTHH:MM:SSZ` (explicit UTC instant; RFC 3339
 ///   offsets are normalized to UTC on parse)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -75,13 +75,13 @@ impl CalendarDateTime {
         }
     }
 
-    /// Project a UTC instant into a wall clock in `timezone` (UTC fallback).
+    /// Project a UTC instant into a wall clock in `timezone` (host local when floating).
     #[must_use]
     pub fn from_utc_in_zone(instant: DateTime<Utc>, timezone: Option<&str>) -> Self {
         Self::WallClock(utc_to_wall_clock(instant, timezone))
     }
 
-    /// Resolve a timed value to a UTC instant in `timezone` (UTC fallback).
+    /// Resolve a timed value to a UTC instant in `timezone` (host local when floating).
     /// Returns `None` for a floating date.
     #[must_use]
     pub fn to_utc(self, timezone: Option<&str>) -> Option<DateTime<Utc>> {
@@ -207,26 +207,34 @@ pub fn parse_timezone(timezone: Option<&str>) -> Option<ChronoTz> {
     timezone.and_then(|name| ChronoTz::from_str(name).ok())
 }
 
-/// Interpret a naive wall-clock date-time in `timezone` (falling back to UTC).
+/// Interpret a naive wall-clock date-time in `timezone`, or in the host's local
+/// timezone when `timezone` is absent (RFC 5545 floating date-time).
 ///
 /// A local time that does not exist (a DST spring-forward gap) degrades to UTC
 /// rather than dropping the occurrence; an ambiguous fall-back time picks the
 /// earliest instant.
 #[must_use]
 pub fn resolve_wall_clock(naive: NaiveDateTime, timezone: Option<&str>) -> DateTime<Utc> {
-    let zone = parse_timezone(timezone).unwrap_or(ChronoTz::UTC);
-    match zone.from_local_datetime(&naive) {
+    if let Some(zone) = parse_timezone(timezone) {
+        return match zone.from_local_datetime(&naive) {
+            chrono::LocalResult::Single(datetime) => datetime.with_timezone(&Utc),
+            chrono::LocalResult::Ambiguous(earliest, _) => earliest.with_timezone(&Utc),
+            chrono::LocalResult::None => naive.and_utc(),
+        };
+    }
+    match Local.from_local_datetime(&naive) {
         chrono::LocalResult::Single(datetime) => datetime.with_timezone(&Utc),
         chrono::LocalResult::Ambiguous(earliest, _) => earliest.with_timezone(&Utc),
         chrono::LocalResult::None => naive.and_utc(),
     }
 }
 
-/// Project a UTC instant into a wall-clock `NaiveDateTime` in `timezone` (UTC fallback).
+/// Project a UTC instant into a wall-clock `NaiveDateTime` in `timezone`, or in
+/// the host's local timezone when `timezone` is absent (RFC 5545 floating date-time).
 #[must_use]
 pub fn utc_to_wall_clock(instant: DateTime<Utc>, timezone: Option<&str>) -> NaiveDateTime {
     parse_timezone(timezone).map_or_else(
-        || instant.naive_utc(),
+        || instant.with_timezone(&Local).naive_local(),
         |zone| instant.with_timezone(&zone).naive_local(),
     )
 }

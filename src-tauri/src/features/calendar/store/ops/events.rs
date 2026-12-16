@@ -189,6 +189,8 @@ pub struct Reschedule {
     pub is_all_day: bool,
     pub scope: EventScope,
     pub occurrence_start: Option<CalendarDateTime>,
+    /// IANA timezone to stamp when converting an all-day event to timed.
+    pub timezone: Option<String>,
 }
 
 /// Move one occurrence, or the whole series, to a new time and record undo history.
@@ -211,6 +213,7 @@ pub async fn reschedule_event(
         is_all_day,
         scope,
         occurrence_start,
+        timezone,
     } = request;
     let (event, master) = state
         .read(|store| {
@@ -231,29 +234,20 @@ pub async fn reschedule_event(
     }
 
     let (title, change) = if scope == EventScope::All {
-        let target_id = if event.recurring_event_id.is_some() {
-            master
-                .ok_or_else(|| AppError::NotFound(format!("series of event {id}")))?
-                .id
-                .to_string()
+        let target = if event.recurring_event_id.is_some() {
+            master.ok_or_else(|| AppError::NotFound(format!("series of event {id}")))?
         } else {
-            id
+            event
         };
-        let patches = [
-            EventPatch::StartTime(start_time),
-            EventPatch::EndTime(end_time),
-            EventPatch::IsAllDay(Some(is_all_day)),
-        ];
+        let target_id = target.id.to_string();
+        let patches = reschedule_patches(&target, start_time, end_time, is_all_day, timezone);
         update_event_unlocked(state, client, &target_id, &patches, None).await?
     } else if !event.is_recurring() || event.recurring_event_id.is_some() {
-        let patches = [
-            EventPatch::StartTime(start_time),
-            EventPatch::EndTime(end_time),
-            EventPatch::IsAllDay(Some(is_all_day)),
-        ];
+        let patches = reschedule_patches(&event, start_time, end_time, is_all_day, timezone);
         update_event_unlocked(state, client, &id, &patches, None).await?
     } else {
         let occurrence = selected_occurrence(&event, occurrence_start);
+        let promoted_tz = promoted_timezone(&event, is_all_day, timezone);
         let change = write_exception(
             state,
             client,
@@ -262,6 +256,7 @@ pub async fn reschedule_event(
             start_time,
             end_time,
             is_all_day,
+            promoted_tz,
         )
         .await?;
         (event.title, change)
@@ -274,6 +269,37 @@ pub async fn reschedule_event(
     Ok(())
 }
 
+fn promoted_timezone(
+    event: &AppEvent,
+    is_all_day: bool,
+    requested: Option<String>,
+) -> Option<String> {
+    if event.is_all_day() && !is_all_day && event.timezone.is_none() {
+        requested
+    } else {
+        None
+    }
+}
+
+fn reschedule_patches(
+    event: &AppEvent,
+    start_time: CalendarDateTime,
+    end_time: CalendarDateTime,
+    is_all_day: bool,
+    timezone: Option<String>,
+) -> Vec<EventPatch> {
+    let mut patches = vec![
+        EventPatch::StartTime(start_time),
+        EventPatch::EndTime(end_time),
+        EventPatch::IsAllDay(Some(is_all_day)),
+    ];
+    if let Some(tz) = promoted_timezone(event, is_all_day, timezone) {
+        patches.push(EventPatch::Timezone(Some(tz)));
+    }
+    patches
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn write_exception(
     state: &StoreState,
     client: &CalDavClient,
@@ -282,6 +308,7 @@ async fn write_exception(
     start_time: CalendarDateTime,
     end_time: CalendarDateTime,
     is_all_day: bool,
+    promoted_tz: Option<String>,
 ) -> Result<HistoryChange, AppError> {
     let (resource, merged, base_revision) = state
         .read(|store| {
@@ -291,7 +318,14 @@ async fn write_exception(
                 .ok_or_else(|| AppError::NotFound(format!("event {master_id}")))?;
             writable_calendar(store, &resource.collection, CalendarComponent::VEvent)?;
             let master = find_event_in(&resource, master_id)?;
-            let exception = exception_for(master, occurrence, start_time, end_time, is_all_day);
+            let exception = exception_for(
+                master,
+                occurrence,
+                start_time,
+                end_time,
+                is_all_day,
+                promoted_tz.as_deref(),
+            );
             let merged = ics::write_event_resource(&resource.raw, &exception)?;
             Ok::<_, AppError>((resource, merged, store.revision()))
         })
@@ -306,8 +340,14 @@ async fn write_exception(
         &format!("event {master_id}"),
         |fresh| {
             let fresh_master = find_event_in(fresh, master_id)?;
-            let exception =
-                exception_for(fresh_master, occurrence, start_time, end_time, is_all_day);
+            let exception = exception_for(
+                fresh_master,
+                occurrence,
+                start_time,
+                end_time,
+                is_all_day,
+                promoted_tz.as_deref(),
+            );
             ics::write_event_resource(&fresh.raw, &exception)
         },
     )
@@ -344,6 +384,7 @@ fn exception_for(
     start_time: CalendarDateTime,
     end_time: CalendarDateTime,
     is_all_day: bool,
+    promoted_tz: Option<&str>,
 ) -> AppEvent {
     AppEvent {
         id: EventId::from(format!("{}@{occurrence}", master.id)),
@@ -366,6 +407,9 @@ fn exception_for(
         color: master.color.clone(),
         etag: None,
         is_all_day: Some(is_all_day),
-        timezone: master.timezone.clone(),
+        timezone: master
+            .timezone
+            .clone()
+            .or_else(|| promoted_tz.map(ToString::to_string)),
     }
 }

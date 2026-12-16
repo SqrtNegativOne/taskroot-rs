@@ -1,5 +1,5 @@
 import { CalendarDate } from '@internationalized/date';
-import { hasExplicitOffset, isUtcZone, parseLocalYmd, toWallClockParts, ymd } from '../../lib/time';
+import { parseLocalYmd, toWallClockParts, ymd } from '../../lib/time';
 
 const friendlyDate = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
@@ -46,20 +46,6 @@ export function withTime(
 export function combineDateAndTime(date: string, time: string): string | null {
     if (!date) return null;
     return time ? `${date}T${time}:00` : date;
-}
-
-/**
- * When editing a timed value that arrived with an explicit UTC/offset suffix
- * and no named non-UTC timezone, returns the host IANA timezone so saving
- * local wall-clock digits is not re-interpreted as UTC by the backend.
- */
-export function localTimezoneIfUtc(
-    previousValues: readonly (string | null | undefined)[],
-    timezone: string | null | undefined,
-): string | undefined {
-    if (timezone && !isUtcZone(timezone)) return undefined;
-    if (!previousValues.some((value) => hasExplicitOffset(value))) return undefined;
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 /** Parse a `YYYY-MM-DD` string into a `@internationalized/date` `CalendarDate`. */
