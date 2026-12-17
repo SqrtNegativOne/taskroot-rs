@@ -219,6 +219,7 @@
             {calendars}
             onClose={() => { inspectorState = undefined; }}
             onConverted={(target) => { inspectorState = target; }}
+            onSelect={(target) => { inspectorState = target; }}
             onDraftCommitted={(target) => {
                 if (inspectorState?.id === target.id) inspectorState = target;
             }}

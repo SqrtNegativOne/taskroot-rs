@@ -55,13 +55,20 @@
             <span class="wrap-pill">
                 {formatWrapDuration(summary.totalTrackedMs)} focused
             </span>
+            <span class="wrap-pill is-break">
+                {#if summary.breakCount === 0}
+                    0 breaks
+                {:else}
+                    {summary.breakCount} {summary.breakCount === 1 ? 'break' : 'breaks'} · {formatWrapDuration(summary.totalBreakMs)}
+                {/if}
+            </span>
         </div>
     </header>
 
     <div class="wrap-timeline-scroll" bind:this={scrollRef}>
         {#if summary.items.length === 0}
             <p class="wrap-timeline-empty">
-                No completed tasks or tracked focus sessions recorded for this day yet.
+                No completed tasks, focus sessions, or breaks recorded for this day yet.
             </p>
         {/if}
 
@@ -105,6 +112,7 @@
                         <article
                             class="wrap-block"
                             class:is-work={item.kind === 'work'}
+                            class:is-break={item.kind === 'break'}
                             class:is-completed={item.kind === 'completed'}
                             class:is-done={item.isDone}
                             class:is-compact={isCompactItem(item)}
@@ -118,7 +126,7 @@
                                 <span class="wrap-block-title">{item.title}</span>
                             </div>
                             <div class="wrap-block-meta">
-                                {#if item.kind === 'work'}
+                                {#if item.kind === 'work' || item.kind === 'break'}
                                     <span>{formatHhMm(item.startMins)}–{formatHhMm(item.endMins)}</span>
                                     {#if item.durationMs !== undefined}
                                         <span class="wrap-dur-badge">{formatWrapDuration(item.durationMs)}</span>

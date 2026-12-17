@@ -15,6 +15,7 @@ bun run cli -- <command>
 | --- | --- |
 | `lists` | List calendars this account can see |
 | `list-rm <list>` | Delete a list and everything in it |
+| `list-merge <from> <into> [options]` | Move all items from one list into another and delete the source list |
 | `tasks [options]` | List tasks |
 | `task-show <id>...` | Print tasks exactly as stored |
 | `task-add --title <TITLE> [options]` | Create a task |
@@ -26,6 +27,12 @@ bun run cli -- <command>
 | `event-rm <id>` | Delete an event |
 
 ## Command options
+
+### `list-merge`
+
+| Flag | Meaning |
+| --- | --- |
+| `--keep` | Keep the empty source list instead of deleting it |
 
 ### `tasks`
 

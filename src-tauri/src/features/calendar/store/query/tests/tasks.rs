@@ -63,6 +63,48 @@ fn title_sort_is_case_insensitive_and_ties_break_by_id() {
 }
 
 #[test]
+fn status_sort_orders_next_up_before_todo_done_and_cancelled() {
+    use crate::features::calendar::domain::AppTaskStatus;
+
+    let mut cancelled = task("c", "Cancelled");
+    cancelled.status = Some(AppTaskStatus::Cancelled);
+    let mut done = task("d", "Done");
+    done.status = Some(AppTaskStatus::Done);
+    let mut todo = task("t", "Todo");
+    todo.status = Some(AppTaskStatus::Todo);
+    let mut next_up = task("n", "Next up");
+    next_up.status = Some(AppTaskStatus::NextUp);
+    let mut unset = task("u", "Unset");
+    unset.status = None;
+
+    let tasks = vec![cancelled, done, unset, todo, next_up];
+
+    let asc = query_tasks(
+        &tasks,
+        &FilterGroup::default(),
+        &[AppTaskSort {
+            column: Some(TaskFilterColumn::Status),
+            direction: Some(SortDirection::Asc),
+        }],
+        "",
+    );
+    let asc_ids: Vec<&str> = asc.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(asc_ids, vec!["n", "t", "d", "c", "u"]);
+
+    let desc = query_tasks(
+        &tasks,
+        &FilterGroup::default(),
+        &[AppTaskSort {
+            column: Some(TaskFilterColumn::Status),
+            direction: Some(SortDirection::Desc),
+        }],
+        "",
+    );
+    let desc_ids: Vec<&str> = desc.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(desc_ids, vec!["u", "c", "d", "t", "n"]);
+}
+
+#[test]
 fn created_sort_uses_added_timestamp_not_id() {
     let mut older = task("z-older", "Older");
     older.added = Some("2024-01-01T00:00:00Z".parse().unwrap());

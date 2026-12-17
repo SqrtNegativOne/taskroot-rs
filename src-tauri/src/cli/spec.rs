@@ -35,6 +35,18 @@ pub enum Command {
         #[arg(value_name = "LIST")]
         list: String,
     },
+    /// Move all items from one list into another and delete the source list
+    ListMerge {
+        /// Source list display name or href prefix
+        #[arg(value_name = "FROM")]
+        from: String,
+        /// Destination list display name or href prefix
+        #[arg(value_name = "INTO")]
+        into: String,
+        /// Keep the empty source list instead of deleting it
+        #[arg(long)]
+        keep: bool,
+    },
     /// List tasks
     Tasks(ListTasksArgs),
     /// Print tasks exactly as stored

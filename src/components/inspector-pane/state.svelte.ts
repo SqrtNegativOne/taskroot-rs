@@ -22,6 +22,7 @@ import { notifyError } from '../../lib/toast';
 import { applyTaskPatchesLocally } from './draftPatches';
 import { eventStartDate } from './eventDates';
 import { buildTaskQuickEditPatches, type TaskTitleQuickEdit } from './quickEdit';
+import { buildNewSubtask } from './subtasks';
 
 export type InspectorTarget =
     | { type: 'task'; id: string; draft?: AppTask; isNew?: boolean }
@@ -192,6 +193,34 @@ export class InspectorPaneState {
             return;
         }
         void store.mutate('Failed to update task', () => commands.updateTask(id, patches));
+    };
+
+    private async ensureTaskPersisted(taskId: string): Promise<boolean> {
+        if (this.isNewTask && this.localDraft?.id === taskId) {
+            this.commitDraft('Untitled');
+        }
+        const pending = this.pendingCreates.get(taskId);
+        return pending ? pending : true;
+    }
+
+    createSubtask = async (parent: AppTask, rawTitle: string): Promise<boolean> => {
+        if (this.isReadOnly) return false;
+        const subtask = buildNewSubtask(parent, rawTitle, this.calendars);
+        if (!subtask) return false;
+        if (!(await this.ensureTaskPersisted(parent.id))) return false;
+        const result = await store.mutate('Failed to create subtask', () =>
+            commands.createTask(subtask),
+        );
+        return result.isOk();
+    };
+
+    connectSubtask = async (parent: AppTask, childId: string): Promise<boolean> => {
+        if (this.isReadOnly || childId === parent.id) return false;
+        if (!(await this.ensureTaskPersisted(parent.id))) return false;
+        const result = await store.mutate('Failed to connect subtask', () =>
+            commands.updateTask(childId, [{ field: 'parentTask', value: parent.id }]),
+        );
+        return result.isOk();
     };
 
     updateEvent = (id: string, patches: EventPatch[]): void => {

@@ -204,6 +204,7 @@
         {inspectorState}
         onClose={() => { inspectorState = undefined; }}
         onConverted={(target) => { inspectorState = target; }}
+        onSelect={(target) => { inspectorState = target; }}
     />
 </main>
 

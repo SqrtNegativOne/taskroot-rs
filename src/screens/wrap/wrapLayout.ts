@@ -5,7 +5,7 @@ export const HOURS_PER_DAY = 24;
 export const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_IN_HOUR;
 export const MS_PER_SECOND = 1_000;
 
-export type WrapTimelineItemKind = 'work' | 'completed' | 'completion-pin';
+export type WrapTimelineItemKind = 'work' | 'break' | 'completed' | 'completion-pin';
 
 export interface WrapTimelineItem {
     id: string;
@@ -45,8 +45,9 @@ export function boundedLayoutWindow(
 
 const KIND_ORDER: Record<WrapTimelineItemKind, number> = {
     work: 0,
-    completed: 1,
-    'completion-pin': 2,
+    break: 1,
+    completed: 2,
+    'completion-pin': 3,
 };
 
 function compareUnlaid(a: UnlaidWrapItem, b: UnlaidWrapItem): number {

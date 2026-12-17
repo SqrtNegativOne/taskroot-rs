@@ -291,6 +291,7 @@ describe('clickOutside attachment', () => {
                 onClose,
                 onDelete: vi.fn(),
                 onDo: vi.fn(),
+                onNextUp: vi.fn(),
             },
         });
 

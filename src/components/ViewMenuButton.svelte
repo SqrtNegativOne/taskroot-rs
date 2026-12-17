@@ -110,6 +110,7 @@
                 >
                     <select
                         value={s.column}
+                        aria-label="Sort property"
                         onchange={(e) => updateSortCol(i, e.currentTarget.value)}
                         style="flex: 1;"
                         class="form-select"

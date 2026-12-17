@@ -21,7 +21,7 @@ export const TASK_COLUMN_DEFS = {
         id: 'status',
         label: 'Status',
         filterType: { Enum: ['todo', 'next-up', 'done', 'cancelled'] },
-        sortable: false,
+        sortable: true,
     },
     priority: { id: 'priority', label: 'Priority', filterType: 'Number', sortable: true },
     tags: { id: 'tags', label: 'Tags', filterType: { Relation: 'task_tags' }, sortable: false },

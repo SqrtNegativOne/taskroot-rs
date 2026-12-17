@@ -70,38 +70,87 @@ describe('buildWrapDaySummary', () => {
         });
     });
 
-    it('filters to work entries only, clips cross-midnight sessions to wrapDate, and sums clipped duration', () => {
+    it('includes both work and break entries, clips cross-midnight sessions, and totals work and break durations separately', () => {
         const overnightWork = makeWorkEntry(
             new Date(2026, 10, 25, 23, 0, 0),
             new Date(2026, 10, 26, 1, 30, 0),
             { label: 'Late debugging' },
         );
-        const breakEntry: StopwatchHistoryEntry = {
+        const daytimeBreak: StopwatchHistoryEntry = {
             kind: 'break',
-            taskId: null,
-            label: 'Tea',
-            labelSource: 'unset',
+            taskId: 't-active',
+            label: 'Active task label during break',
+            labelSource: 'task',
             startedAt: new Date(2026, 10, 26, 10, 0, 0).getTime(),
             endedAt: new Date(2026, 10, 26, 10, 15, 0).getTime(),
             durationMs: 15 * 60_000,
         };
+        const overnightBreak: StopwatchHistoryEntry = {
+            kind: 'break',
+            taskId: null,
+            label: '',
+            labelSource: 'unset',
+            startedAt: new Date(2026, 10, 26, 23, 50, 0).getTime(),
+            endedAt: new Date(2026, 10, 27, 0, 10, 0).getTime(),
+            durationMs: 20 * 60_000,
+        };
         const dayWork = makeWorkEntry(
-            new Date(2026, 10, 26, 22, 30, 0),
-            new Date(2026, 10, 27, 0, 30, 0),
+            new Date(2026, 10, 26, 22, 0, 0),
+            new Date(2026, 10, 26, 23, 30, 0),
             { label: 'Wrap up' },
         );
 
-        const summary = buildWrapDaySummary([], [overnightWork, breakEntry, dayWork], wrapDay, 8 * 60);
+        const summary = buildWrapDaySummary(
+            [],
+            [overnightWork, daytimeBreak, dayWork, overnightBreak],
+            wrapDay,
+            8 * 60,
+        );
 
         expect(summary.workSessionCount).toBe(2);
-        // 1h30m after midnight + 1h30m before next midnight = 3h
+        // 1h30m after midnight + 1h30m evening = 3h
         expect(summary.totalTrackedMs).toBe(3 * 60 * 60_000);
-        expect(summary.items.map((item) => [item.title, item.startMins, item.endMins])).toEqual([
-            ['Late debugging', 0, 90],
-            ['Wrap up', 22 * 60 + 30, 24 * 60],
+        expect(summary.breakCount).toBe(2);
+        // 15m morning break + 10m clipped before midnight = 25m
+        expect(summary.totalBreakMs).toBe(25 * 60_000);
+        expect(summary.items.map((item) => [item.kind, item.title, item.startMins, item.endMins])).toEqual([
+            ['work', 'Late debugging', 0, 90],
+            ['break', 'Break', 10 * 60, 10 * 60 + 15],
+            ['work', 'Wrap up', 22 * 60, 23 * 60 + 30],
+            ['break', 'Break', 23 * 60 + 50, 24 * 60],
         ]);
         // Early item at 00:00 pulls startHour down below the 8 AM wake-up time.
         expect(summary.startHour).toBe(0);
+    });
+
+    it('keeps breaks distinct from work sessions when deciding completed task blocks', () => {
+        const task = makeTask({
+            id: 't-break-only',
+            title: 'Review notes',
+            status: 'done',
+            completedAt: new Date(2026, 10, 26, 11, 0, 0).toISOString(),
+            est: 20,
+        });
+        const breakWhileFocusedOnTask: StopwatchHistoryEntry = {
+            kind: 'break',
+            taskId: 't-break-only',
+            label: 'Review notes',
+            labelSource: 'task',
+            startedAt: new Date(2026, 10, 26, 9, 30, 0).getTime(),
+            endedAt: new Date(2026, 10, 26, 9, 40, 0).getTime(),
+            durationMs: 10 * 60_000,
+        };
+
+        const summary = buildWrapDaySummary([task], [breakWhileFocusedOnTask], wrapDay, 8 * 60);
+
+        expect(summary.workSessionCount).toBe(0);
+        expect(summary.totalTrackedMs).toBe(0);
+        expect(summary.breakCount).toBe(1);
+        expect(summary.totalBreakMs).toBe(10 * 60_000);
+        expect(summary.items).toMatchObject([
+            { kind: 'break', title: 'Break', isDone: false },
+            { kind: 'completed', taskId: 't-break-only', title: 'Review notes', isDone: true },
+        ]);
     });
 
     it('renders both tracked work blocks and a completion pin when a completed task has focus sessions', () => {

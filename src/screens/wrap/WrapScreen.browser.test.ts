@@ -58,26 +58,28 @@ describe('WrapScreen & navigation visibility', () => {
         store.settings = null;
     });
 
-    it('hides wrap from navigation and shows the closed state outside 10 PM - 3 AM', async () => {
+    it('allows opening wrap and surfaces wrap in navigation during daytime hours (e.g. 2 PM)', async () => {
         vi.setSystemTime(new Date(2026, 10, 26, 14, 0, 0));
 
         const stageRender = render(StageIndicator);
-        expect(screen.queryByText('wrap')).toBeNull();
+        expect(screen.getByRole('button', { name: 'wrap' })).toBeTruthy();
         stageRender.unmount();
 
         const menuRender = render(MoreScreensDropdown);
         await fireEvent.click(screen.getByTitle('More screens'));
-        expect(screen.queryByText('wrap')).toBeNull();
+        expect(screen.getByText('wrap')).toBeTruthy();
         expect(screen.getByText('stats')).toBeTruthy();
         menuRender.unmount();
 
         render(WrapScreen);
-        expect(screen.getByText('Wrap opens at 10:00 PM')).toBeTruthy();
-        await fireEvent.click(screen.getByRole('button', { name: 'Back to Plan' }));
-        expect(gotoMock).toHaveBeenCalledWith('/');
+        await waitFor(() => {
+            expect(screen.getByText('Thu, Nov 26')).toBeTruthy();
+        });
+        expect(screen.queryByText('(Yesterday)')).toBeNull();
+        expect(screen.getByText('0 breaks')).toBeTruthy();
     });
 
-    it('surfaces wrap in shell navigation and shows today at 11 PM with timeline blocks', async () => {
+    it('renders work sessions, breaks, completed tasks, and summary pills on the timeline', async () => {
         vi.setSystemTime(new Date(2026, 10, 26, 23, 0, 0));
 
         const tasks: AppTask[] = [
@@ -117,6 +119,15 @@ describe('WrapScreen & navigation visibility', () => {
                 endedAt: new Date(2026, 10, 26, 17, 0, 0).getTime(),
                 durationMs: 60 * 60_000,
             },
+            {
+                kind: 'break',
+                taskId: 'done-1',
+                label: 'Finish quarterly report',
+                labelSource: 'task',
+                startedAt: new Date(2026, 10, 26, 17, 0, 0).getTime(),
+                endedAt: new Date(2026, 10, 26, 17, 15, 0).getTime(),
+                durationMs: 15 * 60_000,
+            },
         ];
         tauri.stubCommandValue('query_tasks', tasks);
         tauri.stubCommandValue('get_stopwatch_history', history);
@@ -136,12 +147,18 @@ describe('WrapScreen & navigation visibility', () => {
         await waitFor(() => {
             expect(screen.getByText('Thu, Nov 26')).toBeTruthy();
             expect(container.querySelector('[data-wrap-item="work"]')).not.toBeNull();
+            expect(container.querySelector('[data-wrap-item="break"]')).not.toBeNull();
             expect(container.querySelector('[data-wrap-item="completion-pin"]')).not.toBeNull();
             expect(container.querySelector('[data-wrap-item="completed"]')).not.toBeNull();
         });
+        const breakBlock = container.querySelector('[data-wrap-item="break"]');
+        expect(breakBlock?.textContent).toContain('Break');
+        expect(breakBlock?.textContent).toContain('17:00–17:15');
+        expect(breakBlock?.textContent).toContain('15m');
         expect(screen.queryByText('(Yesterday)')).toBeNull();
         expect(screen.getByText('✓ 2 tasks done')).toBeTruthy();
         expect(screen.getByText('1h focused')).toBeTruthy();
+        expect(screen.getByText('1 break · 15m')).toBeTruthy();
     });
 
     it('shows yesterday at 12:30 AM and supports next-up actions plus tomorrow planning', async () => {

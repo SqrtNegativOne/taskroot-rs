@@ -204,6 +204,10 @@
         onClose={() => { contextMenu = null; }}
         onDelete={(id) => { onDeleteTask?.(id); }}
         onDo={(task) => { onStartTask?.(task); }}
+        onNextUp={(task) => {
+            const nextStatus = task.status === 'next-up' ? 'todo' : 'next-up';
+            updateTask(task.id, [{ field: 'status', value: nextStatus }]);
+        }}
     />
 {/if}
 

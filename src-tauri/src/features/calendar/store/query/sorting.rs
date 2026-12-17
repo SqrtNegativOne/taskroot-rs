@@ -105,8 +105,8 @@ fn tag_names(tags: Option<&[Tag]>) -> String {
 
 const fn status_rank(status: Option<&AppTaskStatus>) -> u8 {
     match status {
-        Some(AppTaskStatus::Todo) => 0,
-        Some(AppTaskStatus::NextUp) => 1,
+        Some(AppTaskStatus::NextUp) => 0,
+        Some(AppTaskStatus::Todo) => 1,
         Some(AppTaskStatus::Done) => 2,
         Some(AppTaskStatus::Cancelled) => 3,
         None => 4,

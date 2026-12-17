@@ -58,4 +58,53 @@ describe('TaskListPane calendar filter', () => {
         await fireEvent.click(screen.getByTitle('Add Task'));
         expect(onAddTask).toHaveBeenCalledWith({ status: undefined, priority: 3, tags: [expect.objectContaining({ name: 'work' })] });
     });
+
+    it('opens context menu with Do, Next up, Delete and toggles next-up status', async () => {
+        tauri.stubCommandValue('query_tasks', [
+            { id: 't1', title: 'Write docs', status: 'todo' },
+            { id: 't2', title: 'Fix bug', status: 'next-up' },
+        ]);
+        const onUpdateTask = vi.fn();
+        render(TaskListPane, { props: { onAddTask: vi.fn(), onUpdateTask } });
+
+        const todoRow = (await screen.findByText('Write docs')).closest('.task-row')!;
+        await fireEvent.contextMenu(todoRow);
+
+        const items = screen.getAllByRole('menuitem');
+        expect(items.map((el) => el.textContent?.trim())).toEqual(['Do', 'Next up', 'Delete']);
+
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Next up' }));
+        expect(onUpdateTask).toHaveBeenCalledWith('t1', [{ field: 'status', value: 'next-up' }]);
+        expect(screen.queryByRole('menu')).toBeNull();
+
+        const nextUpRow = screen.getByText('Fix bug').closest('.task-row')!;
+        await fireEvent.contextMenu(nextUpRow);
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Next up' }));
+        expect(onUpdateTask).toHaveBeenCalledWith('t2', [{ field: 'status', value: 'todo' }]);
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('offers Status as a sort column and queries tasks sorted by status', async () => {
+        render(TaskListPane, { props: { onAddTask: vi.fn() } });
+
+        await fireEvent.click(await screen.findByTitle('View'));
+        await fireEvent.click(screen.getByRole('button', { name: /add sort/i }));
+
+        const sortSelect = screen.getByRole('combobox', { name: 'Sort property' }) as HTMLSelectElement;
+        expect(Array.from(sortSelect.options).map((opt) => opt.value)).toContain('status');
+
+        await fireEvent.change(sortSelect, { target: { value: 'status' } });
+
+        await waitFor(() => {
+            expect(tauri.invoke).toHaveBeenCalledWith(
+                'query_tasks',
+                {
+                    filters: defaultTaskListFilters(),
+                    sort: [{ column: 'status', direction: 'asc' }],
+                    query: '',
+                },
+                undefined,
+            );
+        });
+    });
 });

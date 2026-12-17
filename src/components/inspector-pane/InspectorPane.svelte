@@ -1,7 +1,7 @@
 <script lang="ts">
     import './inspector.css';
     import { clickOutside } from '../../lib/clickOutside';
-    import type { AppCalendar } from '../../lib/domain';
+    import type { AppCalendar, AppTask } from '../../lib/domain';
     import { notifyError } from '../../lib/toast';
     import DescriptionInput from '../inputs/DescriptionInput.svelte';
     import InspectorEventFields from './InspectorEventFields.svelte';
@@ -16,12 +16,14 @@
         onClose,
         onConverted,
         onDraftCommitted,
+        onSelect,
     }: {
         inspectorState?: InspectorTarget;
         calendars?: AppCalendar[];
         onClose: () => void;
         onConverted?: (target: InspectorTarget) => void;
         onDraftCommitted?: (target: InspectorTarget) => void;
+        onSelect?: (target: InspectorTarget) => void;
     } = $props();
 
     let paneRef = $state<HTMLDivElement | null>(null);
@@ -51,6 +53,12 @@
         }
         inspector.flushDraftBeforeClose();
         onClose();
+    }
+
+    function selectRelatedTask(target: AppTask): void {
+        if (!onSelect) return;
+        inspector.flushDraftBeforeClose();
+        onSelect({ type: 'task', id: target.id, draft: target });
     }
 
     const currentTask = $derived(inspector.currentTask);
@@ -120,6 +128,9 @@
                     calendars={inspector.calendars}
                     availableTags={inspector.availableTags}
                     updateTask={inspector.updateTask}
+                    createSubtask={(title) => inspector.createSubtask(currentTask, title)}
+                    connectSubtask={(childId) => inspector.connectSubtask(currentTask, childId)}
+                    onSelectTask={onSelect ? selectRelatedTask : undefined}
                     readOnly={isReadOnly}
                     onDelete={inspector.handleDelete}
                 />

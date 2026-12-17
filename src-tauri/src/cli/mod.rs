@@ -55,6 +55,9 @@ pub async fn run() -> Result<(), AppError> {
     match command {
         Command::Lists => commands::calendars::list_calendars().await,
         Command::ListRm { list } => commands::calendars::remove_list(&list).await,
+        Command::ListMerge { from, into, keep } => {
+            commands::calendars::merge_list(&from, &into, keep).await
+        }
         Command::Tasks(args) => commands::tasks::list_tasks(&args).await,
         Command::TaskShow { ids } => commands::tasks::show_task(&ids).await,
         Command::TaskAdd(args) => commands::tasks::add_task(&args).await,

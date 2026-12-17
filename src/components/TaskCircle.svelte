@@ -7,6 +7,7 @@
         title = "Toggle Done",
         ariaLabel,
         size = "md",
+        disabled = false,
     }: {
         priority?: number | string;
         isDoneOrChecking: boolean;
@@ -15,6 +16,7 @@
         title?: string;
         ariaLabel?: string;
         size?: "sm" | "md";
+        disabled?: boolean;
     } = $props();
 
     let priorityLevel = $derived(priority === undefined ? undefined : Number(priority));
@@ -29,7 +31,8 @@
     class:pri-bg-2={priorityLevel === 2}
     class:pri-bg-3={priorityLevel === 3}
     class:pri-bg-4={priorityLevel === 4}
-    style="padding: 0; font: inherit; color: inherit; cursor: pointer;"
+    style="padding: 0; font: inherit; color: inherit;"
+    {disabled}
     {title}
     aria-label={ariaLabel ?? (priority !== undefined ? `Priority ${priority.toString()}` : 'Toggle Done')}
     onpointerdown={(e) => { e.stopPropagation(); }}
@@ -79,8 +82,13 @@
         transition: all 0.2s ease;
     }
 
-    .task-circle:hover {
+    .task-circle:hover:not(:disabled) {
         border-color: var(--circle-border, var(--accent));
+    }
+
+    .task-circle:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
     }
 
     .task-circle.is-sm {

@@ -13,6 +13,7 @@ mod convert;
 mod event_delete;
 mod events;
 mod load;
+mod merge;
 mod tags;
 mod tasks;
 mod write;
@@ -24,6 +25,7 @@ pub use load::{
     apply, apply_collection_resources, apply_full_load, fetch_collections, full_load, Fetched,
     FetchedCollection,
 };
+pub use merge::{merge_collection, MergeCollectionResult};
 pub use tags::rename_tag;
 pub use tasks::{
     create_task, delete_task, past_due_task_ids, update_task, update_task_unrecorded,

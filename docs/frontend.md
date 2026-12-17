@@ -58,15 +58,18 @@ geometry), see [planning UI](planning-ui.md); for palettes and tokens, see
   local-until-commit new-task drafts (`isNew` tasks stay client-side until the
   user finishes typing or editing, discarding cleanly if left empty),
   patch-based mutations (`TaskPatch[]` / `EventPatch[]`), `list_tags`
-  autocomplete suggestions and recurring scope prompts; `DatePickerField` and
-  `DateRangePickerField` wrap `bits-ui` `DatePicker`/`DateRangePicker` into
-  single readable clickable fields; `eventDates.ts` handles inclusive all-day
-  ends and timed/all-day conversion; `recurrence.ts` owns presets,
-  human-readable descriptions and custom `RRULE` building via `rrule`.
-  Event-to-task conversion copies title, description, tags, priority and start
-  into the default writable task list via the single atomic
-  `convert_event_to_task` command (creating the task and removing the event
-  under one write lock and one undo step).
+  autocomplete suggestions, recurring scope prompts, and subtask creation /
+  linking (`SubtasksSection` + `SubtaskConnectPanel` provide in-place quick add,
+  searchable task connection with cycle/read-only guards, completion toggling,
+  and unlinking; `ParentTaskField` provides a cycle-safe searchable parent
+  picker with jump-to-parent); `DatePickerField` and `DateRangePickerField`
+  wrap `bits-ui` `DatePicker`/`DateRangePicker` into single readable clickable
+  fields; `eventDates.ts` handles inclusive all-day ends and timed/all-day
+  conversion; `recurrence.ts` owns presets, human-readable descriptions and
+  custom `RRULE` building via `rrule`. Event-to-task conversion copies title,
+  description, tags, priority and start into the default writable task list via
+  the single atomic `convert_event_to_task` command (creating the task and
+  removing the event under one write lock and one undo step).
 
 ## Quick capture
 

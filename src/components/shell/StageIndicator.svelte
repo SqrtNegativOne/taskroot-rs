@@ -3,8 +3,6 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { Routes } from '$lib/routes';
-    import { useNow } from '$lib/useNow.svelte';
-    import { isWrapWindowOpen } from '../../screens/wrap/wrapWindow';
 
     type StageRoute = typeof Routes.HOME | typeof Routes.DO | typeof Routes.TAGS | typeof Routes.WRAP;
 
@@ -14,17 +12,12 @@
         href: StageRoute;
     }
 
-    const baseStages: readonly StageItem[] = [
+    const stages: readonly StageItem[] = [
         { key: 'plan', label: 'plan', href: Routes.HOME },
         { key: 'do', label: 'do', href: Routes.DO },
-        { key: 'tags', label: 'tags', href: Routes.TAGS }
+        { key: 'tags', label: 'tags', href: Routes.TAGS },
+        { key: 'wrap', label: 'wrap', href: Routes.WRAP },
     ];
-
-    const wrapStage: StageItem = { key: 'wrap', label: 'wrap', href: Routes.WRAP };
-
-    const now = useNow(60_000);
-    let wrapOpen = $derived(isWrapWindowOpen(new Date(now.ms)));
-    let stages = $derived(wrapOpen ? [...baseStages, wrapStage] : baseStages);
 
     let current = $derived(page.url.pathname === Routes.HOME ? 'plan' : page.url.pathname.substring(1));
     let isDefault = $derived(stages.some(s => s.key === current) || current === 'settings');

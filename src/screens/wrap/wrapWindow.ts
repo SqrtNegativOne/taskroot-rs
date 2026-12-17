@@ -1,7 +1,6 @@
 import { addDays } from '../../lib/time';
 
-export const WRAP_START_HOUR = 22;
-export const WRAP_END_HOUR = 3;
+export const POST_MIDNIGHT_WRAP_CUTOFF_HOUR = 3;
 
 const wrapHeaderDateFormat = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -14,18 +13,11 @@ function localMidnight(date: Date): Date {
 }
 
 /**
- * Whether the evening wrap window is open (10:00 PM through 2:59:59 AM local time).
- */
-export function isWrapWindowOpen(date: Date): boolean {
-    const hour = date.getHours();
-    return hour >= WRAP_START_HOUR || hour < WRAP_END_HOUR;
-}
-
-/**
- * Whether `date` falls in the post-midnight portion of the wrap window (00:00-02:59).
+ * Whether `date` falls in the post-midnight carryover period (00:00-02:59),
+ * when late-night wrap-ups still review the day that just ended.
  */
 export function isPostMidnightWrap(date: Date): boolean {
-    return date.getHours() < WRAP_END_HOUR;
+    return date.getHours() < POST_MIDNIGHT_WRAP_CUTOFF_HOUR;
 }
 
 /**

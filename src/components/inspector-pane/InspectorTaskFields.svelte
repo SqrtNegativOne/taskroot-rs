@@ -17,7 +17,9 @@
     import DatePickerField from './DatePickerField.svelte';
     import InspectorField from './InspectorField.svelte';
     import MetaFooter from './MetaFooter.svelte';
+    import ParentTaskField from './ParentTaskField.svelte';
     import RecurrenceEditor from './RecurrenceEditor.svelte';
+    import SubtasksSection from './SubtasksSection.svelte';
 
     interface Props {
         task: AppTask;
@@ -25,6 +27,9 @@
         calendars?: AppCalendar[];
         availableTags?: string[];
         updateTask: (id: string, patches: TaskPatch[]) => void;
+        createSubtask: (title: string) => Promise<boolean>;
+        connectSubtask: (childId: string) => Promise<boolean>;
+        onSelectTask?: (target: AppTask) => void;
         readOnly?: boolean;
         onDelete?: () => void;
     }
@@ -35,6 +40,9 @@
         calendars = [],
         availableTags = [],
         updateTask,
+        createSubtask,
+        connectSubtask,
+        onSelectTask,
         readOnly = false,
         onDelete,
     }: Props = $props();
@@ -64,11 +72,6 @@
         }
         return mapped;
     });
-
-    let parentOptions = $derived([
-        { label: 'None', value: '' },
-        ...tasks.filter(t => t.id !== task.id).map(t => ({ label: t.title, value: t.id })),
-    ]);
 
     let dependencyNames = $derived(
         (task.dependencies ?? []).map(id => tasks.find(c => c.id === id)?.title ?? id),
@@ -214,16 +217,24 @@
     />
 </InspectorField>
 
-<InspectorField icon="account_tree" label="Parent task" disabled={readOnly}>
-    <SelectInput
-        value={task.parentTask ?? ''}
-        onchange={(value) => updateTask(task.id, [{ field: 'parentTask', value: value || null }])}
-        options={parentOptions}
-        variant="bare"
-        disabled={readOnly}
-        ariaLabel="Parent task"
-    />
-</InspectorField>
+<ParentTaskField
+    {task}
+    {tasks}
+    {readOnly}
+    onChangeParent={(parentId) => updateTask(task.id, [{ field: 'parentTask', value: parentId }])}
+    {onSelectTask}
+/>
+
+<SubtasksSection
+    {task}
+    {tasks}
+    {calendars}
+    {readOnly}
+    onUpdateTask={updateTask}
+    onCreateSubtask={createSubtask}
+    onConnectSubtask={connectSubtask}
+    {onSelectTask}
+/>
 
 <InspectorField icon="repeat" label="Repeat" disabled={readOnly}>
     <RecurrenceEditor

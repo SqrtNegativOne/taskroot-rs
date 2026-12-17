@@ -65,6 +65,11 @@
     color: var(--success);
 }
 
+.wrap-pill.is-break {
+    border-color: color-mix(in srgb, var(--tag-purple) 38%, transparent);
+    color: var(--tag-purple);
+}
+
 .wrap-timeline-scroll {
     flex: 1;
     min-height: 0;
@@ -158,6 +163,14 @@
 .wrap-block.is-work.is-done {
     background: color-mix(in srgb, var(--success) 10%, var(--bg-surface));
     border-left-color: var(--success);
+}
+
+.wrap-block.is-break {
+    background: color-mix(in srgb, var(--tag-purple) 10%, var(--bg-surface));
+    border-style: dashed;
+    border-left-style: solid;
+    border-color: color-mix(in srgb, var(--tag-purple) 32%, var(--border-soft));
+    border-left-color: var(--tag-purple);
 }
 
 .wrap-block.is-completed {
